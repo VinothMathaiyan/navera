@@ -14,7 +14,7 @@
 import { useMemo, useState } from "react";
 import { STATUS_LABEL } from "./production-summary";
 import { SOURCE_LABEL } from "./AdminDashboard";
-import { computeMoney } from "./payments";
+import { computeMoney, isCancelled, isPaid, isPending, isSale } from "./payments";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -84,6 +84,17 @@ function community(customer) {
 // prints, so the filter and the table can never disagree about who is in it.
 // Empty string when an order has none, which the filter simply never matches.
 const areaOf = (o) => o.customer?.area?.name ?? "";
+
+// The payment picker. Built from the same predicates computeMoney uses, so
+// "Pending (n)" and the Money panel's "n orders unpaid" are the same orders:
+// samples (nothing to collect) and cancelled orders are in neither choice.
+function matchesPayment(o, choice) {
+  if (!choice) return true;
+  if (!isSale(o) || isCancelled(o)) return false;
+  return choice === "paid" ? isPaid(o) : isPending(o);
+}
+
+const PAYMENT_LABEL = { pending: "Payment pending", paid: "Paid" };
 
 function paymentText(order) {
   if (order.order_type === "sample") return "—";
@@ -159,6 +170,8 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
   // because the options are read off the orders themselves — that way a
   // community switched off since its last order is still there to pick.
   const [areaFilter, setAreaFilter] = useState("");
+  // "pending", "paid", or "" for every order whatever its payment.
+  const [paymentFilter, setPaymentFilter] = useState("");
   const timezone = settings?.timezone ?? "Asia/Kolkata";
   const list = orders ?? [];
 
@@ -171,9 +184,9 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
 
   // The community picker. Options come from every order ever placed, so the one
   // currently selected is always still in the list however the other filters
-  // move. The counts beside each name follow the date range and the status
-  // chips — "how many in this community, given everything else I've picked" —
-  // and deliberately not the community choice itself.
+  // move. The counts beside each name follow the date range, the payment picker
+  // and the status chips — "how many in this community, given everything else
+  // I've picked" — and deliberately not the community choice itself.
   const areaFacets = useMemo(() => {
     const tally = new Map();
     for (const o of list) {
@@ -183,6 +196,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
     let total = 0;
     for (const o of dateFiltered) {
       if (statusFilter.length > 0 && !statusFilter.includes(o.status)) continue;
+      if (!matchesPayment(o, paymentFilter)) continue;
       total += 1;
       const n = areaOf(o);
       if (n) tally.set(n, tally.get(n) + 1);
@@ -191,34 +205,54 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
       total,
       options: [...tally.entries()].sort((a, b) => a[0].localeCompare(b[0])),
     };
-  }, [list, dateFiltered, statusFilter]);
+  }, [list, dateFiltered, statusFilter, paymentFilter]);
 
   // If the chosen community has no orders left at all (the last one deleted,
   // say), fall back to everyone rather than showing an empty table under a
   // picker that no longer has that name in it.
   const activeArea = areaFacets.options.some(([n]) => n === areaFilter) ? areaFilter : "";
 
-  // Date range, then community. Counts are computed after both but before the
-  // status filter, so the chips always show "how many of each status in the
-  // dates and community I've picked" rather than a stale all-time count.
+  // Date range, then community.
   const areaScoped = useMemo(
     () => (activeArea ? dateFiltered.filter((o) => areaOf(o) === activeArea) : dateFiltered),
     [dateFiltered, activeArea]
   );
 
+  // The counts inside the payment picker follow the date range, community and
+  // status chips, and not the payment choice itself.
+  const paymentFacets = useMemo(() => {
+    const f = { all: 0, pending: 0, paid: 0, samples: 0 };
+    for (const o of areaScoped) {
+      if (statusFilter.length > 0 && !statusFilter.includes(o.status)) continue;
+      f.all += 1;
+      if (!isSale(o)) f.samples += 1;
+      if (matchesPayment(o, "pending")) f.pending += 1;
+      if (matchesPayment(o, "paid")) f.paid += 1;
+    }
+    return f;
+  }, [areaScoped, statusFilter]);
+
+  const paymentScoped = useMemo(
+    () => areaScoped.filter((o) => matchesPayment(o, paymentFilter)),
+    [areaScoped, paymentFilter]
+  );
+
+  // Status counts are computed after date range, community and payment but
+  // before the status filter, so the chips always show "how many of each status
+  // in what I've picked" rather than a stale all-time count.
   const counts = useMemo(() => {
-    const c = { all: areaScoped.length };
+    const c = { all: paymentScoped.length };
     for (const s of STATUS_ORDER) c[s] = 0;
-    for (const o of areaScoped) c[o.status] = (c[o.status] ?? 0) + 1;
+    for (const o of paymentScoped) c[o.status] = (c[o.status] ?? 0) + 1;
     return c;
-  }, [areaScoped]);
+  }, [paymentScoped]);
 
   const shown = useMemo(
     () =>
       statusFilter.length === 0
-        ? areaScoped
-        : areaScoped.filter((o) => statusFilter.includes(o.status)),
-    [areaScoped, statusFilter]
+        ? paymentScoped
+        : paymentScoped.filter((o) => statusFilter.includes(o.status)),
+    [paymentScoped, statusFilter]
   );
 
   const hasRange = fromDate || toDate;
@@ -229,9 +263,9 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
   // these figures should answer "how did the slice I've filtered to do,"
   // which is what you're looking at the moment you've picked a date range or
   // a status or a community. Scoped to `shown` — the same date-range +
-  // community + status filter as the table below and the CSV export — so the
-  // number here always matches what
-  // you're looking at. Clearing every filter still gets you the all-time
+  // community + payment + status filter as the table below and the CSV export
+  // — so the number here always matches what you're looking at. Clearing
+  // every filter still gets you the all-time
   // figure, because `shown` then equals `list`; nothing is lost, and the
   // scope label below always names exactly what's included so it can't be
   // misread as all-time when it isn't.
@@ -243,11 +277,12 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
     if (statusFilter.length > 0)
       parts.push(statusFilter.map((s) => STATUS_LABEL[s] ?? s).join(" + "));
     if (activeArea) parts.push(activeArea);
+    if (paymentFilter) parts.push(PAYMENT_LABEL[paymentFilter]);
     if (fromDate && toDate) parts.push(`${short(fromDate)}–${short(toDate)}`);
     else if (fromDate) parts.push(`from ${short(fromDate)}`);
     else if (toDate) parts.push(`through ${short(toDate)}`);
     return parts.length ? parts.join(" · ") : "all time";
-  }, [statusFilter, activeArea, fromDate, toDate]);
+  }, [statusFilter, activeArea, paymentFilter, fromDate, toDate]);
 
   // Tap a status to add it to / remove it from the selection. Ticking every
   // status is the same as All, so it folds back to the empty (All) state.
@@ -264,14 +299,15 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
     const statusPart = statusFilter.length
       ? STATUS_ORDER.filter((s) => statusFilter.includes(s)).join("+")
       : "all";
-    // Only named when a community is picked, so an unfiltered export keeps the
-    // filename it always had.
+    // Community and payment are only named when picked, so an unfiltered export
+    // keeps the filename it always had.
     const areaSlug = activeArea
       ? activeArea.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
       : "";
     const areaPart = areaSlug ? `-${areaSlug}` : "";
+    const paymentPart = paymentFilter ? `-payment-${paymentFilter}` : "";
     download(
-      `navera-orders-${statusPart}-${range}${areaPart}-${stamp}.csv`,
+      `navera-orders-${statusPart}-${range}${areaPart}${paymentPart}-${stamp}.csv`,
       toCSV(shown, timezone)
     );
   }
@@ -295,7 +331,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
         </div>
       </div>
 
-      {/* money — scoped to the date range + status filters below, same as
+      {/* money — scoped to the filters below, same as
           the table and the CSV export; see the comment by `money` above */}
       <section className="ad-money">
         <div className="ad-money-head">
@@ -410,20 +446,42 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
         )}
       </div>
 
-      <div className="field ad-orders-community">
-        <label htmlFor="orders-community">Community</label>
-        <select
-          id="orders-community"
-          value={activeArea}
-          onChange={(e) => setAreaFilter(e.target.value)}
-        >
-          <option value="">All communities ({areaFacets.total})</option>
-          {areaFacets.options.map(([name, n]) => (
-            <option key={name} value={name}>
-              {name} ({n})
-            </option>
-          ))}
-        </select>
+      <div className="ad-orders-picks">
+        <div className="field ad-orders-community">
+          <label htmlFor="orders-community">Community</label>
+          <select
+            id="orders-community"
+            value={activeArea}
+            onChange={(e) => setAreaFilter(e.target.value)}
+          >
+            <option value="">All communities ({areaFacets.total})</option>
+            {areaFacets.options.map(([name, n]) => (
+              <option key={name} value={name}>
+                {name} ({n})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field ad-orders-payment">
+          <label htmlFor="orders-payment">Payment</label>
+          <select
+            id="orders-payment"
+            value={paymentFilter}
+            aria-describedby={paymentFacets.samples > 0 ? "orders-payment-hint" : undefined}
+            onChange={(e) => setPaymentFilter(e.target.value)}
+          >
+            <option value="">All payments ({paymentFacets.all})</option>
+            <option value="pending">Pending ({paymentFacets.pending})</option>
+            <option value="paid">Paid ({paymentFacets.paid})</option>
+          </select>
+          {paymentFacets.samples > 0 && (
+            <span id="orders-payment-hint" className="ad-table-sub">
+              Free samples ({paymentFacets.samples}) are not counted as paid or
+              pending.
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="ad-filters" role="group" aria-label="Filter by status">
@@ -456,7 +514,8 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
         <div className="ad-tablewrap">
           <table className="ad-table">
             <caption className="sr-only">
-              Orders filtered by delivery date range, community and status.
+              Orders filtered by delivery date range, community, payment and
+              status.
             </caption>
             <thead>
               <tr>
