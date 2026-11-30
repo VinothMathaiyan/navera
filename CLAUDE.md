@@ -874,6 +874,15 @@ writes exactly one thing.
 - **Samples are distinguished by more than colour**: a mustard left border, a
   "SAMPLE" tag, and a money line reading "Free · worth ₹90".
 
+#### All Orders payment filter — added 2026-11-30
+
+A Payment picker (All payments / Pending / Paid) beside Community, so the
+founder can see who still owes and for which delivery date. It narrows the
+table, the Money panel, the status counts, the community counts and the CSV
+together. It uses `isPending` / `isPaid` from `payments.js`, and **samples and
+cancelled orders are in neither choice**, so "Pending (n)" always matches the
+panel's "n orders unpaid". Still read-only: payment is marked on the Dashboard.
+
 #### Production tab (`app/admin/Production.js`)
 
 - **The "Start" batch action lives in each table row**, as a small button in a

@@ -1507,12 +1507,28 @@
    itself stays the shared .field one (16px, ~50px tall) — nothing here touches
    .field. */
 .ad-orders-community.field { margin: 12px 0 14px; max-width: 420px; }
-.ad-orders-community.field label {
+.ad-orders-community.field label,
+.ad-orders-payment.field label {
   margin-bottom: 6px;
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-weight: 600;
+}
+/* All Orders' two pickers, Community and Payment: stacked on a phone, side by
+   side from md. Only All Orders has this wrapper — the Dashboard's community
+   picker stands alone and keeps the spacing above. */
+.ad-orders-picks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  margin: 12px 0 14px;
+}
+.ad-orders-picks .field { margin: 0; max-width: 420px; }
+.ad-orders-payment .ad-table-sub { margin-top: 5px; }
+@media (min-width: 768px) {
+  .ad-orders-picks { grid-template-columns: repeat(2, minmax(0, 420px)); }
 }
 .ad-cu-chiplabel {
   display: block;
