@@ -883,6 +883,15 @@ together. It uses `isPending` / `isPaid` from `payments.js`, and **samples and
 cancelled orders are in neither choice**, so "Pending (n)" always matches the
 panel's "n orders unpaid". Still read-only: payment is marked on the Dashboard.
 
+#### All Orders column sorting — added 2026-11-30
+
+Every heading sorts its column; a second tap reverses it. The logic is in
+`app/admin/orders-sort.js` (pure). Default is delivery date, newest first. Ties
+keep that order, so sorting by Customer lists each customer's orders together,
+newest first, and same-name customers stay apart by phone. Blank values stay at
+the bottom. The CSV follows the table's order; the Money panel is computed from
+the unsorted rows so sorting can never change it.
+
 #### Production tab (`app/admin/Production.js`)
 
 - **The "Start" batch action lives in each table row**, as a small button in a
