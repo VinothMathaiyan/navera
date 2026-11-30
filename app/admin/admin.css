@@ -1801,3 +1801,25 @@
 }
 
 .ad-cu-table tfoot td, .ad-cu-table tfoot th { background: var(--cream); }
+
+/* ---------------- All Orders: sortable headings ----------------
+
+   The headings reuse .ad-cu-sort from the Customers table. Scoped to
+   .ad-orders-table so the Production table is not touched. The th gives up its
+   padding to the button, which keeps a 44px tap target and lines the label up
+   with the cells under it. */
+.ad-orders-table thead th { padding: 0; vertical-align: bottom; }
+.ad-orders-table th[aria-sort="ascending"],
+.ad-orders-table th[aria-sort="descending"] { color: var(--green); }
+.ad-orders-table .num .ad-cu-sort {
+  width: 100%;
+  justify-content: flex-end;
+  text-align: right;
+}
+/* On the right-aligned column the arrow goes first, so the label still ends
+   where the amounts do. */
+.ad-orders-table .num .arr { order: -1; }
+/* The scroll box clips anything outside a heading, so the focus ring sits
+   inside it. */
+.ad-orders-table .ad-cu-sort:focus-visible { outline-offset: -3px; }
+.ad-sortnote { margin: 0 0 4px; }

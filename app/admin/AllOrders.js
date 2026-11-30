@@ -15,6 +15,13 @@ import { useMemo, useState } from "react";
 import { STATUS_LABEL } from "./production-summary";
 import { SOURCE_LABEL } from "./AdminDashboard";
 import { computeMoney, isCancelled, isPaid, isPending, isSale } from "./payments";
+import {
+  DEFAULT_SORT,
+  SORT_COLUMNS,
+  describeSort,
+  nextSort,
+  sortOrders,
+} from "./orders-sort";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -156,6 +163,25 @@ function download(filename, text) {
   URL.revokeObjectURL(url);
 }
 
+// A heading that sorts its column; the same button the Customers table uses.
+function SortTh({ col, sort, onSort }) {
+  const active = sort.key === col.key;
+  return (
+    <th
+      scope="col"
+      className={col.num ? "num" : undefined}
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      <button type="button" className="ad-cu-sort" onClick={() => onSort(col.key)}>
+        <span>{col.label}</span>
+        <span className="arr" aria-hidden="true">
+          {active ? (sort.dir === "asc" ? "▲" : "▼") : ""}
+        </span>
+      </button>
+    </th>
+  );
+}
+
 export default function AllOrders({ orders, settings, loading, onRefresh }) {
   // Multi-select: the statuses currently ticked. An empty array means "All"
   // (no status filtering), so there is one representation of "everything" and
@@ -172,6 +198,8 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
   const [areaFilter, setAreaFilter] = useState("");
   // "pending", "paid", or "" for every order whatever its payment.
   const [paymentFilter, setPaymentFilter] = useState("");
+  // Which column the table is ordered by. Kept while the filters change.
+  const [sort, setSort] = useState(DEFAULT_SORT);
   const timezone = settings?.timezone ?? "Asia/Kolkata";
   const list = orders ?? [];
 
@@ -255,6 +283,11 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
     [paymentScoped, statusFilter]
   );
 
+  // The table and the CSV list rows in this order. The Money panel keeps using
+  // `shown`: where two orders are equally old, the one it names must not change
+  // with the way the table happens to be sorted.
+  const sorted = useMemo(() => sortOrders(shown, sort), [shown, sort]);
+
   const hasRange = fromDate || toDate;
 
   // Money used to be computed from `list` (every order, all time) regardless
@@ -308,7 +341,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
     const paymentPart = paymentFilter ? `-payment-${paymentFilter}` : "";
     download(
       `navera-orders-${statusPart}-${range}${areaPart}${paymentPart}-${stamp}.csv`,
-      toCSV(shown, timezone)
+      toCSV(sorted, timezone)
     );
   }
 
@@ -511,28 +544,31 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
           No orders match these filters.
         </div>
       ) : (
+        <>
+        <p className="ad-note ad-sortnote" aria-live="polite">
+          {describeSort(sort)} Tap a column heading to sort, and tap it again to
+          reverse.
+        </p>
         <div className="ad-tablewrap">
-          <table className="ad-table">
+          <table className="ad-table ad-orders-table">
             <caption className="sr-only">
               Orders filtered by delivery date range, community, payment and
-              status.
+              status. Use the column buttons to sort.
             </caption>
             <thead>
               <tr>
-                <th scope="col">Order</th>
-                <th scope="col">Placed</th>
-                <th scope="col">Delivery</th>
-                <th scope="col">Customer</th>
-                <th scope="col">Community</th>
-                <th scope="col">Pack</th>
-                <th scope="col">Status</th>
-                <th scope="col">Payment</th>
-                <th scope="col">Source</th>
-                <th scope="col" className="num">Total</th>
+                {SORT_COLUMNS.map((col) => (
+                  <SortTh
+                    key={col.key}
+                    col={col}
+                    sort={sort}
+                    onSort={(key) => setSort((cur) => nextSort(cur, key))}
+                  />
+                ))}
               </tr>
             </thead>
             <tbody>
-              {shown.map((o) => {
+              {sorted.map((o) => {
                 const c = o.customer ?? {};
                 return (
                   <tr key={o.id}>
@@ -560,6 +596,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
   );
