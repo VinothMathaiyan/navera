@@ -517,6 +517,7 @@ export default function AdminDashboard() {
               settings={settings}
               loading={loading}
               onRefresh={reloadAll}
+              onExpired={dropToLogin}
             />
           )}
         </div>
