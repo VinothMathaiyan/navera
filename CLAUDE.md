@@ -881,7 +881,23 @@ founder can see who still owes and for which delivery date. It narrows the
 table, the Money panel, the status counts, the community counts and the CSV
 together. It uses `isPending` / `isPaid` from `payments.js`, and **samples and
 cancelled orders are in neither choice**, so "Pending (n)" always matches the
-panel's "n orders unpaid". Still read-only: payment is marked on the Dashboard.
+panel's "n orders unpaid".
+
+#### All Orders inline status and payment — added 2026-12-02
+
+Founder request: change status and payment from the table, replacing the
+read-only rule this tab had. The Dashboard card still does both too.
+
+- **Same two axes, same writes.** Status drop-down: `{status}` only. Payment
+  drop-down: `{payment_status, payment_method}` only (Pending / Paid (UPI) /
+  Paid (Cash), so "paid" always carries a method). Each change saves at once.
+- **Paid → Pending asks first**, because it clears `paid_at` and the method.
+- **Not in the drop-downs:** Cancel (it deletes; stays on the Dashboard with its
+  two-step confirmation). Samples have no payment drop-down.
+- Status can jump to any step, not just the next one. No WhatsApp message is
+  offered from this table.
+- One save at a time; the result shows in a fixed bar at the bottom, since a
+  changed row can leave the filtered list.
 
 #### All Orders column sorting — added 2026-11-30
 

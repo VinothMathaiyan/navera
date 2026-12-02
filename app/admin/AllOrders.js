@@ -5,16 +5,27 @@
 // this week" required stepping through each delivery date one at a time —
 // this tab answers that in one screen instead.
 //
-// Read-only by design. Status and payment are written from the Dashboard
-// tab's OrderCard, which is the one writer of those columns (see
-// AdminDashboard.js). Duplicating write actions here would give two places
-// that could disagree about which tap moved an order from confirmed to
-// preparing, so this file only ever reads `orders`.
+// Status and payment can be changed in the table (2026-12-02, founder request;
+// read-only before that). The writes are the same ones the Dashboard's
+// OrderCard makes and the same two axes stay apart: the Status drop-down
+// writes orders.status only, the Payment drop-down writes payment_status and
+// payment_method only. Cancel (which deletes) and WhatsApp messages stay on
+// the Dashboard.
 
-import { useMemo, useState } from "react";
-import { STATUS_LABEL } from "./production-summary";
+import { useEffect, useMemo, useState } from "react";
+import { db, SessionExpired } from "../../lib/admin";
+import { STATUS_FLOW, STATUS_LABEL } from "./production-summary";
 import { SOURCE_LABEL } from "./AdminDashboard";
-import { computeMoney, isCancelled, isPaid, isPending, isSale } from "./payments";
+import {
+  computeMoney,
+  isCancelled,
+  isPaid,
+  isPending,
+  isSale,
+  PAYMENT_CHOICES,
+  paymentChoice,
+  paymentWrite,
+} from "./payments";
 import {
   DEFAULT_SORT,
   SORT_COLUMNS,
@@ -182,7 +193,14 @@ function SortTh({ col, sort, onSort }) {
   );
 }
 
-export default function AllOrders({ orders, settings, loading, onRefresh }) {
+export default function AllOrders({ orders, settings, loading, onRefresh, onExpired }) {
+  // The one change being saved, { id, field, value }, or null. One at a time:
+  // every drop-down waits, so an older reload can never land on top of a newer
+  // change and show it as not saved.
+  const [saving, setSaving] = useState(null);
+  // What the last change did, { ok, text }. Shown fixed to the screen, because
+  // a changed order can drop out of the filtered list or move in the sort.
+  const [result, setResult] = useState(null);
   // Multi-select: the statuses currently ticked. An empty array means "All"
   // (no status filtering), so there is one representation of "everything" and
   // the All chip is simply the state where nothing else is ticked.
@@ -316,6 +334,60 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
     else if (toDate) parts.push(`through ${short(toDate)}`);
     return parts.length ? parts.join(" · ") : "all time";
   }, [statusFilter, activeArea, paymentFilter, fromDate, toDate]);
+
+  useEffect(() => {
+    if (!result?.ok) return undefined;
+    const t = setTimeout(() => setResult(null), 5000);
+    return () => clearTimeout(t);
+  }, [result]);
+
+  // return=representation is what makes this checkable: a PATCH that matches
+  // nothing answers like one that worked.
+  async function save(order, field, value, body, done) {
+    setSaving({ id: order.id, field, value });
+    setResult(null);
+    try {
+      const rows = await db(`orders?id=eq.${order.id}&select=id`, {
+        method: "PATCH",
+        body,
+        prefer: "return=representation",
+      });
+      await onRefresh();
+      setResult(
+        rows && rows.length > 0
+          ? { ok: true, text: `${order.reference} ${done}` }
+          : { ok: false, text: `${order.reference} was not changed. It may already be deleted.` }
+      );
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setResult({ ok: false, text: `${order.reference} was not changed. ${e.message}` });
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  function changeStatus(order, status) {
+    save(order, "status", status, { status }, `is now ${STATUS_LABEL[status]}.`);
+  }
+
+  function changePayment(order, choice) {
+    // Going back to Pending erases when and how it was paid, and a drop-down in
+    // a long table is easy to mis-pick, so that one direction asks first.
+    if (
+      choice === "pending" &&
+      !window.confirm(
+        `Mark ${order.reference} as Pending? The recorded payment date and method will be cleared.`
+      )
+    ) {
+      return;
+    }
+    const label = PAYMENT_CHOICES.find((c) => c.value === choice).label;
+    save(order, "payment", choice, paymentWrite(choice), `payment is now ${label}.`);
+  }
+
+  // The value a drop-down shows: what is being saved, until the reload lands.
+  const shownValue = (order, field, stored) =>
+    saving?.id === order.id && saving.field === field ? saving.value : stored;
 
   // Tap a status to add it to / remove it from the selection. Ticking every
   // status is the same as All, so it folds back to the empty (All) state.
@@ -451,8 +523,9 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
 
       <p className="ad-note">
         Every order ever placed, across every delivery date — the record of
-        what happened, not the tonight&apos;s-batch view. Change a status or
-        mark a payment from the Dashboard tab; this one only reads.
+        what happened, not the tonight&apos;s-batch view. Pick a status or a
+        payment in the table and it saves straight away. To cancel an order or
+        send a WhatsApp message, use the Dashboard tab.
       </p>
 
       <div className="ad-anydate ad-daterange">
@@ -582,12 +655,53 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
                     <td>{community(c)}</td>
                     <td>{packSummary(o.items)}</td>
                     <td>
-                      {STATUS_LABEL[o.status] ?? o.status}
+                      {isCancelled(o) ? (
+                        STATUS_LABEL.cancelled
+                      ) : (
+                        <select
+                          className="ad-cellpick"
+                          aria-label={`Status of ${o.reference}`}
+                          value={shownValue(o, "status", o.status)}
+                          disabled={saving !== null}
+                          onChange={(e) => changeStatus(o, e.target.value)}
+                        >
+                          {STATUS_FLOW.map((s) => (
+                            <option key={s} value={s}>
+                              {STATUS_LABEL[s]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {o.order_type === "sample" && (
                         <span className="ad-table-sub">sample</span>
                       )}
                     </td>
-                    <td>{paymentText(o)}</td>
+                    <td>
+                      {/* A sample has nothing to collect, and the database
+                          would refuse to mark it paid. */}
+                      {!isSale(o) || isCancelled(o) ? (
+                        paymentText(o)
+                      ) : (
+                        <select
+                          className={
+                            "ad-cellpick" +
+                            (shownValue(o, "payment", paymentChoice(o)) === "pending"
+                              ? " is-pending"
+                              : "")
+                          }
+                          aria-label={`Payment for ${o.reference}`}
+                          value={shownValue(o, "payment", paymentChoice(o))}
+                          disabled={saving !== null}
+                          onChange={(e) => changePayment(o, e.target.value)}
+                        >
+                          {PAYMENT_CHOICES.map((c) => (
+                            <option key={c.value} value={c.value}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
                     <td>{SOURCE_LABEL[o.source] ?? o.source}</td>
                     <td className="num">{rupees(o.total)}</td>
                   </tr>
@@ -598,6 +712,18 @@ export default function AllOrders({ orders, settings, loading, onRefresh }) {
         </div>
         </>
       )}
+
+      {/* Always in the page, so screen readers hear what appears inside it. */}
+      <div role="status">
+        {result && (
+          <div className={"ad-toast" + (result.ok ? "" : " is-error")}>
+            <span>{result.text}</span>
+            <button type="button" className="ad-mini" onClick={() => setResult(null)}>
+              OK
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

@@ -1823,3 +1823,46 @@
    inside it. */
 .ad-orders-table .ad-cu-sort:focus-visible { outline-offset: -3px; }
 .ad-sortnote { margin: 0 0 4px; }
+
+/* ---------------- All Orders: editable status and payment ---------------- */
+
+.ad-cellpick {
+  min-height: 44px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 8px 6px;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ad-cellpick:hover:not(:disabled) { border-color: var(--green-soft); }
+.ad-cellpick:disabled { opacity: 0.6; cursor: default; }
+/* The same amber the Dashboard card uses for unpaid. The word says it too. */
+.ad-cellpick.is-pending { background: #fdecc8; border-color: #eed79c; color: var(--cocoa); }
+/* iOS zooms the page on focusing a control under 16px. */
+@media (pointer: coarse) {
+  .ad-cellpick { font-size: 16px; }
+}
+.ad-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  background: #dcf3e0;
+  border: 1.5px solid #b7ddc0;
+  border-radius: var(--r-s);
+  color: #1a5c33;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(11, 42, 27, 0.18);
+}
+.ad-toast.is-error { background: #f6e3de; border-color: var(--danger); color: var(--danger); }
+

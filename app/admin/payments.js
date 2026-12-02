@@ -34,6 +34,23 @@ export const NOT_APPLICABLE = "not_applicable";
 export const PAYMENT_METHODS = ["cash", "upi"];
 export const METHOD_LABEL = { cash: "Cash", upi: "UPI" };
 
+// The All Orders payment drop-down: one value per thing the money can be.
+// "Paid" is only offered together with how it was paid, so a single pick still
+// answers "cash or UPI?" before anything is written.
+export const PAYMENT_CHOICES = [
+  { value: "pending", label: "Pending" },
+  { value: "paid:upi", label: "Paid (UPI)" },
+  { value: "paid:cash", label: "Paid (Cash)" },
+];
+export const paymentChoice = (o) =>
+  o?.payment_status === "paid" ? `paid:${o.payment_method}` : "pending";
+// The two columns a choice writes, and nothing else. paid_at is the database
+// trigger's job.
+export function paymentWrite(choice) {
+  const [payment_status, payment_method = null] = choice.split(":");
+  return { payment_status, payment_method };
+}
+
 // order_type defaults to 'sale' in the database and is NOT NULL, so an order
 // that isn't explicitly a sample is a sale. Written this way round so a row
 // read before the column existed — or a select that forgot to ask for it —
