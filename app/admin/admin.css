@@ -479,6 +479,38 @@
   margin-top: 0;
 }
 
+/* ---------------- "Already added" pop-up ---------------- */
+
+.ad-dup {
+  width: calc(100% - 28px);
+  max-width: 420px;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  overflow-y: auto;
+  background: var(--card);
+  color: inherit;
+  border: 1.5px solid var(--green);
+  border-radius: var(--r);
+  padding: 19px 16px;
+}
+.ad-dup::backdrop { background: rgba(0, 0, 0, 0.45); }
+.ad-dup h2 { font-size: 19px; color: var(--green); margin-bottom: 8px; }
+.ad-dup p { margin: 0 0 12px; font-size: 14.5px; }
+.ad-dup-list { list-style: none; margin: 0 0 14px; padding: 0; }
+.ad-dup-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--sage);
+  border-radius: var(--r-s);
+  padding: 11px 13px;
+}
+.ad-dup-list li + li { margin-top: 8px; }
+.ad-dup-list strong { font-size: 15px; color: var(--green-deep); }
+.ad-dup-list span { font-size: 13px; color: var(--green-soft); }
+.ad-dup .cta { margin-top: 3px; }
+.ad-dup-add { width: 100%; margin-top: 10px; }
+
 .ad-sub {
   font-size: 12.5px;
   letter-spacing: 0.08em;
