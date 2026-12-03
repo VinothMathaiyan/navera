@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { currentSession, db, dbAll, signIn, signOut, SessionExpired } from "../../lib/admin";
 import { computeForecast } from "./forecast";
 import {
@@ -11,6 +11,8 @@ import {
   pendingDays,
 } from "./payments";
 import { unitPrice, hasSubscriberPrice } from "./pricing";
+import { findAlreadyAdded } from "./duplicates";
+import { packLine } from "../format";
 import Settings from "./Settings";
 import Products from "./Products";
 import Areas from "./Areas";
@@ -156,6 +158,12 @@ const ALL_ORDERS_SELECT =
    which is a locked decision. Manual entry writes order_items directly, which
    is the only reason a sample can use it. */
 const SAMPLE_WEIGHT_GRAMS = 100;
+
+// What the "Already added" pop-up shows about the order already on file.
+const DUPLICATE_SELECT =
+  "id,reference,status,order_type,payment_status,total,created_at,delivery_name," +
+  "customer:customers(name,phone,flat)," +
+  "items:order_items(quantity,weight_grams)";
 
 export default function AdminDashboard() {
   const [booted, setBooted] = useState(false);
@@ -953,6 +961,9 @@ function ManualEntry({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
+  // Orders already on this date for the same person; non-empty opens the
+  // "Already added" pop-up.
+  const [alreadyAdded, setAlreadyAdded] = useState(null);
 
   // The speed of this screen lives here: the moment the tenth digit lands we
   // already know whether the other four fields are needed.
@@ -1113,7 +1124,41 @@ function ManualEntry({
     date &&
     (orderType === "sale" || Boolean(sampleProduct));
 
+  // Save goes through here first. The date's orders are read fresh, so one
+  // added a minute ago on another phone is seen too, and nothing at all is
+  // written until the check has passed or "Yes, add again" is tapped.
+  async function checkThenSave() {
+    setBusy(true);
+    setError(null);
+    let found;
+
+    try {
+      const rows = await db(
+        `orders?select=${DUPLICATE_SELECT}&delivery_date=eq.${date}` +
+          "&status=neq.cancelled&order=created_at.asc"
+      );
+      found = findAlreadyAdded(rows, { phone, name });
+    } catch (e) {
+      setBusy(false);
+      if (e instanceof SessionExpired) onExpired();
+      else {
+        setError(
+          "Couldn't check whether this order is already added, so nothing was saved. Please try again."
+        );
+      }
+      return;
+    }
+
+    if (found.length > 0) {
+      setAlreadyAdded(found);
+      setBusy(false);
+      return;
+    }
+    await submit();
+  }
+
   async function submit() {
+    setAlreadyAdded(null);
     setBusy(true);
     setError(null);
     let orderId = null;
@@ -1627,9 +1672,20 @@ function ManualEntry({
 
       {error && <div className="ad-err">{error}</div>}
 
-      <button className="cta" disabled={!ready || busy} onClick={submit}>
+      <button className="cta" disabled={!ready || busy} onClick={checkThenSave}>
         {busy ? "Saving…" : isSampleEntry ? "Save sample" : "Save WhatsApp order"}
       </button>
+
+      {alreadyAdded && (
+        <AlreadyAddedDialog
+          found={alreadyAdded}
+          name={name.trim()}
+          date={date}
+          timezone={settings?.timezone ?? "Asia/Kolkata"}
+          onAdd={submit}
+          onCancel={() => setAlreadyAdded(null)}
+        />
+      )}
 
       <p className="ad-note">
         Saved so it counts toward the milk forecast — a sample uses milk like
@@ -1637,6 +1693,97 @@ function ManualEntry({
         already reached you.
       </p>
     </section>
+  );
+}
+
+/* ================================================== already added */
+
+// "12:39 pm, Thu 3 Dec": when the order on file was keyed in, which is usually
+// what tells a double entry apart from a genuine second order.
+function addedAt(ts, timezone) {
+  let time = "";
+  try {
+    time = new Intl.DateTimeFormat("en-IN", {
+      timeZone: timezone,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(new Date(ts));
+  } catch {
+    // An unknown timezone name: the date alone is still worth showing.
+  }
+  const day = dayDate(isoInZone(ts, timezone));
+  return time ? `${time}, ${day}` : day;
+}
+
+/* A native <dialog> opened with showModal(): the page behind can't be tapped,
+   focus stays inside, and Esc means "No". The safe answer is the main button
+   and has the focus, so a stray tap or Enter never adds a second order. */
+function AlreadyAddedDialog({ found, name, date, timezone, onAdd, onCancel }) {
+  const ref = useRef(null);
+  const noRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    noRef.current?.focus();
+  }, []);
+
+  const samePhone = found.some((f) => f.samePhone);
+
+  return (
+    <dialog
+      ref={ref}
+      className="ad-dup"
+      aria-labelledby="ad-dup-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+    >
+      <h2 id="ad-dup-title">{samePhone ? "Already added" : "Same name already added"}</h2>
+      <p>
+        {samePhone ? (
+          <>
+            <strong>{name}</strong> already has an order for {shortDate(date)}.
+          </>
+        ) : (
+          <>
+            There is already an order for <strong>{name}</strong> on {shortDate(date)}, under a
+            different number. Please check the flat and number.
+          </>
+        )}
+      </p>
+
+      <ul className="ad-dup-list">
+        {found.map(({ order }) => (
+          <li key={order.id}>
+            <strong>
+              {order.reference} · {packLine(order.items) || "no packs"}
+              {isSample(order) ? " · Sample" : ""}
+            </strong>
+            <span>
+              {order.customer?.name} · {order.customer?.flat || "—"} · {order.customer?.phone}
+            </span>
+            <span>
+              {STATUS_LABEL[order.status] ?? order.status}
+              {!isSample(order) &&
+                ` · ${rupees(order.total)} ${isPending(order) ? "unpaid" : "paid"}`}
+              {` · added ${addedAt(order.created_at, timezone)}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <p>Do you want to add another order?</p>
+
+      <button type="button" ref={noRef} className="cta" onClick={onCancel}>
+        No, don&apos;t add
+      </button>
+      <button type="button" className="ad-ghost ad-dup-add" onClick={onAdd}>
+        Yes, add again
+      </button>
+    </dialog>
   );
 }
 

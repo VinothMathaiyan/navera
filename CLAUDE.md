@@ -601,6 +601,21 @@ cream either side. It is now phone-first **plus** min-width breakpoints at
     line and stretches two to half each, exactly as the flex version did.
     Lower it and a phone silently gains a fourth column.
 
+#### "Already added" warning (`app/admin/duplicates.js`), added 2026-12-03
+
+Founder request: the same person should not be entered twice by mistake. On
+Save in manual entry, that delivery date's non-cancelled orders are read fresh,
+and a pop-up asks before adding if one matches by **phone**, or by **name**
+(spaces, dots and case ignored) under a different number.
+
+- **It warns, never blocks or merges.** Second orders can be real, and two
+  customers can share a name.
+- Scope is the **same delivery date** only. Weekly repeat orders are normal.
+- Nothing is written until the check passes or "Yes, add again" is tapped. If
+  the check itself fails, nothing is saved and the form says so.
+- "No, don't add" has the focus; Esc means No.
+- Manual entry only. Edit (moving an order to another date) does not check.
+
 #### The order card — two axes, and they must stay apart
 
 Rebuilt 2026-08-16 after the founder found it confusing in hand testing. The
