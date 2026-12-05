@@ -33,6 +33,14 @@ import {
   nextSort,
   sortOrders,
 } from "./orders-sort";
+import StatusPicker from "./StatusPicker";
+import {
+  isAllStatuses,
+  matchesStatus,
+  statusOptions,
+  statusSlug,
+  statusSummary,
+} from "./status-filter";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -72,12 +80,6 @@ function todayISO(timezone) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 }
-
-// 'cancelled' listed alongside the flow here, unlike STATUS_FLOW in
-// production-summary.js — this screen is a record of everything that
-// happened, and a cancelled order is part of that record, not a step to
-// count towards production.
-const STATUS_ORDER = ["confirmed", "preparing", "dispatched", "delivered", "cancelled"];
 
 function packSummary(items) {
   if (!items || items.length === 0) return "—";
@@ -201,10 +203,9 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   // What the last change did, { ok, text }. Shown fixed to the screen, because
   // a changed order can drop out of the filtered list or move in the sort.
   const [result, setResult] = useState(null);
-  // Multi-select: the statuses currently ticked. An empty array means "All"
-  // (no status filtering), so there is one representation of "everything" and
-  // the All chip is simply the state where nothing else is ticked.
-  const [statusFilter, setStatusFilter] = useState([]);
+  // The statuses UNTICKED in the Status picker. Empty means every order; see
+  // ./status-filter.js. It starts empty so the Money panel opens on all time.
+  const [hiddenStatuses, setHiddenStatuses] = useState([]);
   // Delivery-date range, not placed-date — this mirrors the Dashboard tab's
   // own date picker, just widened from "one day" to "from / to". Empty
   // string means that end of the range is open.
@@ -220,6 +221,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   const [sort, setSort] = useState(DEFAULT_SORT);
   const timezone = settings?.timezone ?? "Asia/Kolkata";
   const list = orders ?? [];
+  const statuses = statusOptions(list);
 
   const inRange = useMemo(() => {
     return (o) =>
@@ -231,7 +233,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   // The community picker. Options come from every order ever placed, so the one
   // currently selected is always still in the list however the other filters
   // move. The counts beside each name follow the date range, the payment picker
-  // and the status chips — "how many in this community, given everything else
+  // and the status picker — "how many in this community, given everything else
   // I've picked" — and deliberately not the community choice itself.
   const areaFacets = useMemo(() => {
     const tally = new Map();
@@ -241,7 +243,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
     }
     let total = 0;
     for (const o of dateFiltered) {
-      if (statusFilter.length > 0 && !statusFilter.includes(o.status)) continue;
+      if (!matchesStatus(o, hiddenStatuses)) continue;
       if (!matchesPayment(o, paymentFilter)) continue;
       total += 1;
       const n = areaOf(o);
@@ -251,7 +253,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
       total,
       options: [...tally.entries()].sort((a, b) => a[0].localeCompare(b[0])),
     };
-  }, [list, dateFiltered, statusFilter, paymentFilter]);
+  }, [list, dateFiltered, hiddenStatuses, paymentFilter]);
 
   // If the chosen community has no orders left at all (the last one deleted,
   // say), fall back to everyone rather than showing an empty table under a
@@ -265,18 +267,18 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   );
 
   // The counts inside the payment picker follow the date range, community and
-  // status chips, and not the payment choice itself.
+  // status picker, and not the payment choice itself.
   const paymentFacets = useMemo(() => {
     const f = { all: 0, pending: 0, paid: 0, samples: 0 };
     for (const o of areaScoped) {
-      if (statusFilter.length > 0 && !statusFilter.includes(o.status)) continue;
+      if (!matchesStatus(o, hiddenStatuses)) continue;
       f.all += 1;
       if (!isSale(o)) f.samples += 1;
       if (matchesPayment(o, "pending")) f.pending += 1;
       if (matchesPayment(o, "paid")) f.paid += 1;
     }
     return f;
-  }, [areaScoped, statusFilter]);
+  }, [areaScoped, hiddenStatuses]);
 
   const paymentScoped = useMemo(
     () => areaScoped.filter((o) => matchesPayment(o, paymentFilter)),
@@ -284,21 +286,17 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   );
 
   // Status counts are computed after date range, community and payment but
-  // before the status filter, so the chips always show "how many of each status
+  // before the status filter, so the picker always shows "how many of each status
   // in what I've picked" rather than a stale all-time count.
   const counts = useMemo(() => {
-    const c = { all: paymentScoped.length };
-    for (const s of STATUS_ORDER) c[s] = 0;
+    const c = {};
     for (const o of paymentScoped) c[o.status] = (c[o.status] ?? 0) + 1;
     return c;
   }, [paymentScoped]);
 
   const shown = useMemo(
-    () =>
-      statusFilter.length === 0
-        ? paymentScoped
-        : paymentScoped.filter((o) => statusFilter.includes(o.status)),
-    [paymentScoped, statusFilter]
+    () => paymentScoped.filter((o) => matchesStatus(o, hiddenStatuses)),
+    [paymentScoped, hiddenStatuses]
   );
 
   // The table and the CSV list rows in this order. The Money panel keeps using
@@ -325,15 +323,15 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
 
   const scopeLabel = useMemo(() => {
     const parts = [];
-    if (statusFilter.length > 0)
-      parts.push(statusFilter.map((s) => STATUS_LABEL[s] ?? s).join(" + "));
+    if (!isAllStatuses(hiddenStatuses, statuses))
+      parts.push(statusSummary(hiddenStatuses, statuses));
     if (activeArea) parts.push(activeArea);
     if (paymentFilter) parts.push(PAYMENT_LABEL[paymentFilter]);
     if (fromDate && toDate) parts.push(`${short(fromDate)}–${short(toDate)}`);
     else if (fromDate) parts.push(`from ${short(fromDate)}`);
     else if (toDate) parts.push(`through ${short(toDate)}`);
     return parts.length ? parts.join(" · ") : "all time";
-  }, [statusFilter, activeArea, paymentFilter, fromDate, toDate]);
+  }, [hiddenStatuses, statuses, activeArea, paymentFilter, fromDate, toDate]);
 
   useEffect(() => {
     if (!result?.ok) return undefined;
@@ -389,21 +387,10 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   const shownValue = (order, field, stored) =>
     saving?.id === order.id && saving.field === field ? saving.value : stored;
 
-  // Tap a status to add it to / remove it from the selection. Ticking every
-  // status is the same as All, so it folds back to the empty (All) state.
-  function toggleStatus(s) {
-    setStatusFilter((prev) => {
-      const next = prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s];
-      return next.length === STATUS_ORDER.length ? [] : next;
-    });
-  }
-
   function exportCSV() {
     const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
     const range = hasRange ? `${fromDate || "start"}_to_${toDate || "now"}` : "all-dates";
-    const statusPart = statusFilter.length
-      ? STATUS_ORDER.filter((s) => statusFilter.includes(s)).join("+")
-      : "all";
+    const statusPart = statusSlug(hiddenStatuses, statuses);
     // Community and payment are only named when picked, so an unfiltered export
     // keeps the filename it always had.
     const areaSlug = activeArea
@@ -569,6 +556,14 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
           </select>
         </div>
 
+        <StatusPicker
+          id="orders-status"
+          options={statuses}
+          counts={counts}
+          hidden={hiddenStatuses}
+          onChange={setHiddenStatuses}
+        />
+
         <div className="field ad-orders-payment">
           <label htmlFor="orders-payment">Payment</label>
           <select
@@ -588,28 +583,6 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
             </span>
           )}
         </div>
-      </div>
-
-      <div className="ad-filters" role="group" aria-label="Filter by status">
-        <button
-          type="button"
-          className="ad-filter"
-          aria-pressed={statusFilter.length === 0}
-          onClick={() => setStatusFilter([])}
-        >
-          All ({counts.all})
-        </button>
-        {STATUS_ORDER.map((s) => (
-          <button
-            key={s}
-            type="button"
-            className="ad-filter"
-            aria-pressed={statusFilter.includes(s)}
-            onClick={() => toggleStatus(s)}
-          >
-            {STATUS_LABEL[s]} ({counts[s] ?? 0})
-          </button>
-        ))}
       </div>
 
       {shown.length === 0 ? (
