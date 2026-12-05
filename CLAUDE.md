@@ -898,6 +898,21 @@ together. It uses `isPending` / `isPaid` from `payments.js`, and **samples and
 cancelled orders are in neither choice**, so "Pending (n)" always matches the
 panel's "n orders unpaid".
 
+#### All Orders Status picker — added 2026-12-05
+
+Founder request: see what is still undelivered without selecting each status.
+A **Status** drop-down between Community and Payment, with a tick-box per
+status, replaces the row of status chips on All Orders.
+
+- **Unticking is the model** (`app/admin/status-filter.js` keeps the hidden
+  statuses): untick Delivered and everything else stays. "Not delivered" is a
+  one-tap shortcut for Confirmed + Preparing + Dispatched.
+- It opens on **All statuses**, on purpose: the Money panel follows the
+  filters, so opening on "Not delivered" would hide delivered-but-unpaid money.
+- "Cancelled" is only listed while a legacy cancelled row exists, and "Not
+  delivered" leaves it out.
+- The Dashboard tab's order list is unchanged.
+
 #### All Orders inline status and payment — added 2026-12-02
 
 Founder request: change status and payment from the table, replacing the
