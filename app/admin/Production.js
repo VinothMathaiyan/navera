@@ -216,12 +216,14 @@ export default function Production({ orders, settings, dates, today, onChanged, 
         <div className="ad-prod-side">
           <p className="ad-note">
             Paneer, milk and lemons count the <strong>still to make</strong>{" "}
-            orders only — anything already preparing, dispatched or delivered
-            has had its milk bought, and cancelled orders are excluded
-            entirely. <strong>Start</strong> marks that whole evening&apos;s
-            batch as preparing, which takes it out of these figures.{" "}
+            orders only — anything whose milk is sourced, or that is already
+            preparing, dispatched or delivered, has had its milk bought, and
+            cancelled orders are excluded entirely.{" "}
             <strong>Mark milk sourced</strong> stamps the day&apos;s confirmed
-            orders as having their milk bought; it changes no figure here.
+            orders as having their milk bought, which takes them out of these
+            figures (they stay in Orders and Customers).{" "}
+            <strong>Start</strong> marks that whole evening&apos;s batch as
+            preparing.
           </p>
 
           <p className="ad-note">

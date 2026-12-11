@@ -61,10 +61,11 @@ const num = (v) => Number(v) || 0;
 export const isWalletPaid = (o) =>
   o?.payment_status === "paid" && o?.payment_method === "wallet";
 
-// Short at delivery: the database could not take the money. Either the order
-// was flagged short when it was made (wallet_short), or the debit on Delivered
-// failed — then the trigger logs it and leaves the order pending with
-// wallet_short still false, so a delivered, pending wallet order is short too.
+// Short: the wallet cannot cover the order. wallet_short is set when the order
+// is made without enough in the wallet, and — since 2026-12-11 — by the
+// Delivered trigger when the debit fails (it also logs wallet_debit_failures).
+// A delivered, still-pending wallet order is treated as short too: that covers
+// any row from before the trigger set the flag.
 export const isWalletShort = (o) =>
   o?.status !== "cancelled" &&
   o?.payment_status === "pending" &&
@@ -129,3 +130,30 @@ export function restoreWrite(o, available) {
   }
   return body;
 }
+
+/* ------------------------------------------------ WhatsApp wording */
+
+// The money sentence in the Confirm / Reminder / Dispatch templates (founder
+// decision, 2026-12-11). "₹X to pay on delivery" is wrong for an order the
+// customer has already paid for, or one their wallet will cover:
+//   paid from the wallet, or wallet choice and not short → wallet line
+//   paid by UPI                                          → "Already paid."
+//   anything else                                        → to pay on delivery
+export function paymentSentence(o, rupees) {
+  if (isWalletPaid(o)) return "Paid from your Navera wallet.";
+  if (o?.payment_choice === "wallet" && !o?.wallet_short && !isWalletShort(o)) {
+    return "Paid from your Navera wallet.";
+  }
+  if (o?.payment_status === "paid" && o?.payment_method === "upi") return "Already paid.";
+  return `${rupees(o?.total ?? 0)} to pay on delivery.`;
+}
+
+/* ------------------------------------------------ editing */
+
+// A paid order's items and total are locked (founder decision, 2026-12-11),
+// whatever the method: changing them after the money is in leaves the order
+// and the payment disagreeing, and for a wallet order the ledger already holds
+// the old amount. The delivery date can still be moved.
+export const isEditLocked = (o) => o?.payment_status === "paid";
+export const EDIT_LOCKED_MESSAGE =
+  "This order is paid. Cancel it to refund to the wallet, then add a new order.";

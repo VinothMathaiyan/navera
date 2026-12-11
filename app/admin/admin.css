@@ -2045,3 +2045,12 @@
 /* All Orders: payment choice and wallet state under the payment cell. */
 .ad-table .ad-short { margin-top: 3px; white-space: normal; }
 
+/* Edit on a paid order: the reason items and total are locked. */
+.ad-note.ad-locked {
+  margin-top: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-s);
+  background: #fdecc8;
+  color: var(--cocoa);
+  font-weight: 600;
+}

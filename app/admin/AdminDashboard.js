@@ -14,11 +14,14 @@ import { unitPrice, hasSubscriberPrice } from "./pricing";
 import { findAlreadyAdded } from "./duplicates";
 import {
   canDelete,
+  EDIT_LOCKED_MESSAGE,
+  isEditLocked,
   isWalletHeld,
   isWalletPaid,
   isWalletShort,
   nowInZone,
   PAYMENT_CHOICE_LABEL,
+  paymentSentence,
   refundOnCancel,
   restoreCheck,
   restoreWrite,
@@ -660,7 +663,7 @@ export default function AdminDashboard() {
             {forecast.doneCount > 0 && (
               <>
                 {" "}
-                · {forecast.doneCount} already preparing or later, not counted
+                · {forecast.doneCount} milk sourced or later, not counted
                 {forecast.gross.milk > forecast.milk && (
                   <> ({forecast.gross.milk} L for the whole day)</>
                 )}
@@ -2045,6 +2048,9 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
   // should not have to go and look up what NAV-002 was.
   const packEcho = packs ? ` — ${packs}` : "";
 
+  // "₹X to pay on delivery", unless it is already paid or the wallet covers it.
+  const payLine = paymentSentence(order, rupees);
+
   const messages = {
     confirm: {
       label: "Confirm",
@@ -2052,7 +2058,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
       text:
         `Hi ${firstName}, this is Navera. Your order ${order.reference} is confirmed for ` +
         `${shortDate(order.delivery_date)}${packEcho}. ` +
-        `${rupees(order.total)} to pay on delivery.${prefEcho} ` +
+        `${payLine}${prefEcho} ` +
         `I'll confirm the delivery time with you closer to the day. Thank you!`,
     },
     // §21 — prepared the evening before. It commits to a day and to tonight's
@@ -2063,14 +2069,14 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
       text:
         `Hi ${firstName}, this is Navera. Your paneer${packEcho} is being made fresh ` +
         `tonight for ${shortDate(order.delivery_date)}. ` +
-        `${rupees(order.total)} to pay on delivery.`,
+        `${payLine}`,
     },
     dispatch: {
       label: "Dispatch",
       hint: "it's on its way",
       text:
         `Hi ${firstName}, your Navera order ${order.reference} is packed and on its way` +
-        `${packEcho}. ${rupees(order.total)} to pay on delivery.`,
+        `${packEcho}. ${payLine}`,
     },
     // §27 — asked after delivery, and asked as a person rather than a form.
     feedback: {
@@ -2509,6 +2515,9 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
 function EditOrder({ order, products, sampleProduct, settings, dates, onClose, onSaved, onExpired }) {
   const startingType = order.order_type === "sample" ? "sample" : "sale";
   const [orderType, setOrderType] = useState(startingType);
+  // Paid, by any method: items, total and type are locked; only the delivery
+  // date can still move. See isEditLocked.
+  const locked = isEditLocked(order);
 
   // Subscriber pricing follows the customer's saved flag here. There is no
   // tick-box in this form on purpose: re-saving an order must not silently
@@ -2568,11 +2577,30 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
   const deliveryCharge = isSampleEntry ? 0 : Number(settings?.delivery_charge ?? 0);
   const total = isSampleEntry ? 0 : subtotal + deliveryCharge;
 
-  const ready = lines.length > 0 && date && (orderType === "sale" || Boolean(sampleProduct));
+  const ready = locked
+    ? Boolean(date) && date !== order.delivery_date
+    : lines.length > 0 && date && (orderType === "sale" || Boolean(sampleProduct));
 
   async function submit() {
     setBusy(true);
     setError(null);
+    if (locked) {
+      // Only the date. Nothing about money or packs is sent.
+      try {
+        await db(`orders?id=eq.${order.id}&payment_status=eq.paid`, {
+          method: "PATCH",
+          body: { delivery_date: date },
+          prefer: "return=minimal",
+        });
+        await onSaved?.();
+      } catch (e) {
+        if (e instanceof SessionExpired) onExpired();
+        else setError(e.message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       // payment_status: only touched when the type switch demands it. A
       // plain quantity fix leaves whatever the Payment control already set.
@@ -2636,6 +2664,20 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
           </button>
         </div>
 
+        {locked && (
+          <>
+            <p className="ad-note ad-locked" role="note">
+              {EDIT_LOCKED_MESSAGE}
+            </p>
+            <div className="ad-order-packs">
+              {packLine(order.items ?? []) || "No packs"} · {rupees(order.total)}
+            </div>
+            <p className="ad-note">You can still move it to another delivery date.</p>
+          </>
+        )}
+
+        {!locked && (
+          <>
         <div className="ad-typeswitch" role="group" aria-label="What is this order?">
           <button
             type="button"
@@ -2740,17 +2782,22 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
           ))
         )}
 
+          </>
+        )}
+
         <DateField dates={dates} value={date} onChange={setDate} />
 
-        <div className={`ad-entry-total${isSampleEntry ? " is-sample" : ""}`}>
-          <span>{isSampleEntry ? "Sample — nothing to collect" : "To collect on delivery"}</span>
-          <strong>{rupees(total)}</strong>
-        </div>
+        {!locked && (
+          <div className={`ad-entry-total${isSampleEntry ? " is-sample" : ""}`}>
+            <span>{isSampleEntry ? "Sample — nothing to collect" : "To collect on delivery"}</span>
+            <strong>{rupees(total)}</strong>
+          </div>
+        )}
 
         {error && <div className="ad-err">{error}</div>}
 
         <button className="cta" disabled={!ready || busy} onClick={submit}>
-          {busy ? "Saving…" : "Save changes"}
+          {busy ? "Saving…" : locked ? "Move to this date" : "Save changes"}
         </button>
       </section>
     </div>

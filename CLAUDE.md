@@ -422,6 +422,10 @@ plus a valid mixed-pack order — all passed before this was trusted.
   - Both test orders and the test customer were deleted afterwards so the milk
     forecast stays honest. **`order_reference_seq` now sits at 15**, so the
     next real order is NAV-016 — the gap is testing, not lost orders.
+- **Tests: `npm test`** runs `tests/*.test.mjs` with Node's built-in runner
+  (forecast counting and the order rules; no dependency). `tests/resolve.mjs`
+  lets Node load the app's extensionless imports. Added 2026-12-11 — the
+  earlier "N maths cases" in this file were run ad hoc and never committed.
 - `.claude/launch.json` already carries a `navera-dev` config, so
   `preview_start` can run the dev server by that name. Note that `npm run
   build` and `next dev` share `.next/`: running a build while the dev server
@@ -741,10 +745,17 @@ jobs is what made it unpredictable.
   whole point of the 2026-08-19 fix:
 
   ```
-  still to make   = status 'confirmed'      → every headline figure
-  already handled = preparing | dispatched | delivered
+  still to make   = status 'confirmed', sourced_at not set → every headline figure
+  already handled = confirmed with sourced_at | preparing | dispatched | delivered
   excluded        = cancelled
   ```
+
+  **Milk sourced counts as already handled (founder decision, 2026-12-11).**
+  Marking milk sourced sets `sourced_at` and leaves the status at `confirmed`,
+  so a status-only rule kept asking Gowri to buy milk she had just bought —
+  the same double-count that took `preparing` out on 2026-08-20. A sourced
+  order still counts in `orderCount` and `customerCount`. Pinned by
+  `tests/forecast.test.mjs` (`npm test`).
 
   **Samples are counted like any other order.** `computeForecast` filters on
   `status` and nothing else, so a `confirmed` sample contributes its grams to
@@ -763,17 +774,13 @@ jobs is what made it unpredictable.
   2026-08-20 and reverted the same day; if it is proposed again, settle first
   whether the headline means "milk to buy" or "paneer still to make", because
   those differ the moment a batch is underway and the label says milk.
-- **`isNotStarted` asks a different question from `isToMake` and currently
-  selects the same orders.** `isToMake` is "is there milk still to buy for
-  this?"; `isNotStarted` is "can Start still move this row?" — Start PATCHes
-  `status=eq.confirmed`, so a day whose orders are all `preparing` has nothing
-  for it to do. Under today's rule both reduce to `status === 'confirmed'`, so
-  **the two counts are identical** — a property of the current rule, not an
-  invariant, and the rule moved `preparing` between them twice on 2026-08-20.
-  They are kept apart so that flip stays a one-line edit rather than a hunt for
-  which call site meant which question, and a test pins the equality so nobody
-  has to rediscover it. Collapsing them is a legitimate call if the duplication
-  ever reads as an accident.
+- **`isNotStarted` and `isToMake` select different orders since 2026-12-11.**
+  `isToMake` is "is there milk still to buy for this?"; `isNotStarted` is "can
+  Start still move this row?" — Start PATCHes `status=eq.confirmed`, so it
+  can move a sourced order that has no milk left to buy. `notStarted` is a
+  superset of `toMake`, and the Start button must read `notStartedCount`:
+  reading `toMakeCount` would hide Start on exactly the evening whose milk is
+  bought. Do not collapse them; a test pins the relationship.
 
   **Pass orders in raw — cancelled ones included — and never pre-filter at a
   call site.** Both screens used to call `computeForecast`, so the arithmetic
@@ -826,18 +833,31 @@ with `source` `'app'` / `'weekly'`, a `payment_choice` (`cod` | `upi` |
   control; before delivery it shows "Wallet — taken when delivered", also with
   no control. "Paid (Wallet)" exists in `PAYMENT_CHOICES` as a display value
   only and is filtered out of every drop-down; `paymentWrite` throws on it.
-- **Short is two cases, and the UI treats both as short:** `wallet_short`
-  true (flagged when the order was made), **or** a wallet order that is
-  delivered and still pending — the trigger logs a failed debit to
-  `wallet_debit_failures` and leaves `wallet_short` false. Either way the
-  normal Paid (cash/UPI) choice applies. See `isWalletShort`.
+- **Short:** `wallet_short` is set when an order is made without enough in
+  the wallet, and — since 2026-12-11 — by the Delivered trigger when the
+  debit fails (it also logs `wallet_debit_failures`). The UI also treats a
+  delivered, still-pending wallet order as short, which covers rows from
+  before the trigger set the flag. Either way the normal Paid (cash/UPI)
+  choice applies. See `isWalletShort`.
+- **WhatsApp templates (2026-12-11):** Confirm, Reminder and Dispatch say
+  "Paid from your Navera wallet." when the order was paid from the wallet or
+  its choice is wallet and it is not short, "Already paid." when it was paid
+  by UPI, and "₹X to pay on delivery." otherwise. `paymentSentence` in
+  `order-rules.js`. Cash-paid orders still read "to pay on delivery" — not
+  part of the decision.
+- **A paid order's items and total cannot be edited (2026-12-11)**, whatever
+  the method. Edit shows "This order is paid. Cancel it to refund to the
+  wallet, then add a new order." and offers only a new delivery date, which
+  is the one field it still PATCHes. See `isEditLocked`.
 - **Milk sourced** is a mark between Confirmed and Preparing: it sets
   `sourced_at` and leaves `status` alone. One button on a confirmed card
   (shown with its time once set, with Undo while still confirmed), and "Mark
   milk sourced" per day on the Production tab for that day's confirmed orders
-  not yet stamped. Customers see the step in the app's tracker. It changes
-  **no** forecast figure — the counting rule still reads status only. The
-  timestamp is the browser's clock; there is no trigger for it.
+  not yet stamped. Customers see the step in the app's tracker. **A sourced
+  order no longer counts toward milk to buy** (founder decision 2026-12-11,
+  same reasoning as Preparing on 2026-08-20) but stays in the order and
+  customer counts — see the counting rule. The timestamp is the browser's
+  clock; there is no trigger for it.
 - **Nothing filters on `source`.** Production, the forecast and Money count app
   and weekly orders exactly like any other. Weekly orders are created by the
   `navera-weekly-orders` pg_cron job (`_create_due_weekly_orders`, every 15
