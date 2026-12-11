@@ -866,6 +866,49 @@ with `source` `'app'` / `'weekly'`, a `payment_choice` (`cod` | `upi` |
   Restore and Delete, and opacity took the button text under AA. A dashed
   border and greyer ground mark them instead.
 
+#### More: weekly plans, wallet, day requests, ratings — added 2026-12-11 (round 2)
+
+`app/admin/More.js`, with every rule in `app/admin/more-rules.js` (pure,
+"today" passed in, pinned by `tests/more-rules.test.mjs`).
+
+- **It is a "More" button in the header beside Sign out, not a fifth tab.**
+  Measured in Chrome with the real CSS and fonts: a fifth tab ended at 430px on
+  a 360px screen, and the four tabs only just fit as it is. In the header,
+  More fits at 360 / 375 / 414 / 768 / 1280 with a two-digit badge, the header
+  stays 74px, and the four tabs measure exactly as before. At 320px (below the
+  360 floor) a two-digit badge wraps Sign out. Its badge is the open
+  day-request count, read on sign-in and updated as requests are ticked.
+- Inside, a 2×2 switch (one row from md): Weekly plans · Wallet · Day
+  requests (n) · Ratings.
+- **Weekly plans are read-only.** The per-delivery price is `planPrice`, the
+  same sum as the database's `_plan_total`: `subscription_items` only, each at
+  `subscriber_price` when set, else `price`. The legacy
+  `subscriptions.product_id` / `quantity` columns are ignored, as the weekly
+  job ignores them. `paused_until` is the day deliveries start again (the job
+  skips while `date < paused_until`); null means until resumed. Default filter
+  is active + paused.
+- **Wallet short list** = orders with `wallet_short` true, still pending and
+  not cancelled, plus `wallet_debit_failures` rows whose order is still
+  pending and not cancelled, one row per order. A failure carries what was
+  needed and the balance at delivery. Paid or cancelled orders drop off,
+  because there is nothing left to collect.
+- **Customer wallet:** search by name or phone. The text goes into a
+  PostgREST `or=()` filter, so `customerSearchPath` keeps only letters, digits
+  and spaces. Balance and held come from `admin_wallet_summary`; history is a
+  plain read of `wallet_ledger`.
+- **Add credit** goes through `admin_wallet_adjust` only: Review, then a
+  confirm that names the amount, customer, type and note. `checkCredit` mirrors
+  the function's checks so the form can say what's wrong first, but the
+  database decides and its message is shown as written. Admin cannot insert
+  into `wallet_ledger` directly: RLS refuses it, verified.
+- **Day requests:** newest first, Open / Done filter. The Done tick is the
+  only write, `handled_at` = now or null.
+- **Ratings:** reviews on delivered orders only, newest first. Any others are
+  counted and said, not silently hidden. The Approved toggle writes
+  `reviews.approved` and nothing else.
+- Every WhatsApp control here is a real `<a>` in a new tab, like the order
+  card's.
+
 #### Payment tracking and samples (`app/admin/payments.js`)
 
 Added 2026-08-21. Two independent facts about an order that were previously

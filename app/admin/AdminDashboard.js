@@ -33,6 +33,7 @@ import Areas from "./Areas";
 import Production from "./Production";
 import AllOrders from "./AllOrders";
 import Customers from "./Customers";
+import More from "./More";
 import {
   nextDeliveryDates,
   nextStatus,
@@ -221,6 +222,9 @@ export default function AdminDashboard() {
   // Inside the All Orders tab: the order list, or the customers built from it.
   // A switch rather than a fifth tab — four already barely fit a 360px handset.
   const [allMode, setAllMode] = useState("orders");
+  // Open day requests, shown on the More tab itself so they are seen without
+  // opening it. Read on sign-in and updated by the More tab as they are ticked.
+  const [openRequests, setOpenRequests] = useState(0);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   // Community name, or "" for every community. Held by name and read off the
   // day's orders, so it survives flipping between delivery dates.
@@ -370,6 +374,22 @@ export default function AdminDashboard() {
     loadAllOrders();
   }, [loadAllOrders]);
 
+  const loadOpenRequests = useCallback(async () => {
+    if (!session) return;
+    try {
+      const rows = await db("day_requests?select=id&handled_at=is.null");
+      setOpenRequests((rows ?? []).length);
+    } catch (e) {
+      // A count on a tab is not worth an error banner across the dashboard;
+      // the More tab shows the real error if the read keeps failing.
+      if (e instanceof SessionExpired) dropToLogin();
+    }
+  }, [session, dropToLogin]);
+
+  useEffect(() => {
+    loadOpenRequests();
+  }, [loadOpenRequests]);
+
   // A status or payment change can affect any of these lists, so all are
   // refreshed together rather than leaving one showing a stale badge.
   const reloadAll = useCallback(async () => {
@@ -447,16 +467,39 @@ export default function AdminDashboard() {
           <span className="ad-mark">Navera</span>
           <span className="ad-tag">Admin</span>
         </div>
-        <button
-          type="button"
-          className="ad-signout"
-          onClick={async () => {
-            await signOut();
-            dropToLogin();
-          }}
-        >
-          Sign out
-        </button>
+        <div className="ad-top-actions">
+          {/* Round 2 (2026-12-11): weekly plans, wallet, day requests and
+              ratings. In the header, not the tab row: a fifth tab ran 70px off
+              a 360px screen (measured), and the four tabs were not to move.
+              The badge is the open day-request count. */}
+          <button
+            type="button"
+            className="ad-more"
+            aria-pressed={view === "more"}
+            aria-label={openRequests > 0 ? `More, ${openRequests} open day requests` : "More"}
+            onClick={() => {
+              setView("more");
+              loadOpenRequests();
+            }}
+          >
+            More
+            {openRequests > 0 && (
+              <span className="ad-count" aria-hidden="true">
+                {openRequests}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="ad-signout"
+            onClick={async () => {
+              await signOut();
+              dropToLogin();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
       <nav className="ad-tabs" aria-label="Admin sections">
@@ -513,6 +556,16 @@ export default function AdminDashboard() {
               so the manual-entry form picks up a new price immediately. */}
           <Products onExpired={dropToLogin} onProductsChanged={loadReference} />
           <Areas onExpired={dropToLogin} onAreasChanged={loadReference} />
+        </div>
+      ) : view === "more" ? (
+        <div className="ad-wrap">
+          <More
+            settings={settings}
+            today={today}
+            openRequests={openRequests}
+            onRequestsChanged={setOpenRequests}
+            onExpired={dropToLogin}
+          />
         </div>
       ) : view === "production" ? (
         <div className="ad-wrap">

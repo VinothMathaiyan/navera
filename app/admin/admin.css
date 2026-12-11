@@ -2054,3 +2054,136 @@
   color: var(--cocoa);
   font-weight: 600;
 }
+
+/* ---------------- More tab (round 2, 2026-12-11) ----------------
+
+   Weekly plans, wallet, day requests, ratings. Appended so nothing above
+   moved; every selector is new.
+
+   More sits in the header beside Sign out, not in the tab row: a fifth tab
+   ended at 430px on a 360px screen. The tab row is untouched. */
+.ad-top-actions { display: flex; align-items: center; gap: 8px; }
+.ad-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  background: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  color: var(--cream);
+  border-radius: var(--r-s);
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-more:hover { border-color: var(--mustard); color: var(--mustard); }
+.ad-more[aria-pressed="true"] { background: var(--cream); color: var(--green); border-color: var(--cream); }
+
+.ad-count {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.ad-filter .ad-count { margin-left: 6px; }
+
+.ad-mo-switch { flex-wrap: wrap; }
+
+.ad-mo-card {
+  margin-top: 11px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  padding: 14px 15px 13px;
+}
+.ad-orderlist > .ad-mo-card { margin-top: 0; }
+.ad-mo-card.plan-paused { border-left: 4px solid var(--mustard); }
+.ad-mo-card.plan-cancelled,
+.ad-mo-card.is-done { border-style: dashed; background: #f1eee4; }
+
+.ad-status.st-plan-active { background: #dcf3e0; color: #1a5c33; }
+.ad-status.st-plan-paused { background: #fdecc8; color: var(--cocoa); }
+.ad-status.st-plan-cancelled { background: #f6e3de; color: var(--danger); }
+
+.ad-mo-sub { margin-top: 6px; font-size: 13.5px; color: var(--muted); }
+.ad-mo-date { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.ad-mo-stars { margin-top: 8px; font-size: 18px; letter-spacing: 2px; color: var(--mustard-dk); }
+
+.ad-mo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.ad-mo-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-mo-tick input { width: 22px; height: 22px; accent-color: var(--green); }
+
+.ad-wa.ad-mo-wa {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+.ad-mo-gap { margin-top: 30px; }
+.ad-mo-search { display: flex; align-items: flex-end; gap: 9px; }
+.ad-mo-search .field { flex: 1 1 auto; margin: 0; }
+.ad-mo-search .ad-step { flex: 0 0 auto; min-width: 80px; }
+
+.ad-mo-results { list-style: none; margin: 10px 0 0; padding: 0; }
+.ad-mo-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--card);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ad-mo-pick span { font-size: 13px; color: var(--muted); }
+
+.ad-mo-wallet {
+  margin-top: 12px;
+  padding: 14px 15px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.ad-mo-credit { margin-top: 16px; }
+.ad-mo-full { width: 100%; margin-top: 10px; }
+.ad-mo-table { min-width: 520px; }
+.ad-mo-table td.is-neg { color: var(--danger); }
+
+/* Four sections, two per row on a phone so none is squeezed; one row from md. */
+.ad-mo-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .ad-mo-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
