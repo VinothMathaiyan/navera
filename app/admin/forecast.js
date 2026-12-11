@@ -10,8 +10,9 @@
 //
 // THE COUNTING RULE lives here, and here only:
 //
-//   still to make   = status 'confirmed'
-//   already handled = 'preparing' | 'dispatched' | 'delivered'
+//   still to make   = status 'confirmed' and sourced_at not set
+//   already handled = 'confirmed' with sourced_at set
+//                     | 'preparing' | 'dispatched' | 'delivered'
 //   excluded        = 'cancelled'
 //
 // Milk, lemons, paneer and pack counts are computed from STILL TO MAKE alone.
@@ -26,6 +27,13 @@
 // buy the same litres twice — the identical double-count this rule removes at
 // 'dispatched', one status earlier. The figure these screens carry is a
 // shopping number, so it follows the money, not the paneer.
+//
+// MILK SOURCED follows the same reasoning one step earlier (founder decision,
+// 2026-12-11). "Milk sourced" sets sourced_at and leaves the status at
+// 'confirmed', so a status-only rule would keep asking Gowri to buy milk she
+// has just bought. A sourced order therefore counts as already handled for
+// milk, lemons, paneer and packs. It stays in orderCount and customerCount —
+// it is still an order, and still a household.
 //
 // This was briefly reversed on 2026-08-20 and reverted the same day. If it is
 // ever proposed again, the question to settle first is whether the headline
@@ -45,24 +53,27 @@ export const DEFAULT_LEMONS_PER_LITRE = 1;
 export const CANCELLED = "cancelled";
 
 export const isCancelled = (o) => o.status === CANCELLED;
-export const isToMake = (o) => o.status === "confirmed";
+export const isSourced = (o) => Boolean(o.sourced_at);
+export const isToMake = (o) => o.status === "confirmed" && !isSourced(o);
 export const isDone = (o) =>
-  o.status === "preparing" || o.status === "dispatched" || o.status === "delivered";
+  (o.status === "confirmed" && isSourced(o)) ||
+  o.status === "preparing" ||
+  o.status === "dispatched" ||
+  o.status === "delivered";
 
-// A different QUESTION from isToMake that currently selects the same ORDERS.
+// A different QUESTION from isToMake, and since 2026-12-11 a different SET.
 //
 // isToMake asks "is there milk still to buy for this?"; this asks "can Start
 // still move this row?" — Start PATCHes status=eq.confirmed, so a day whose
 // orders are all 'preparing' has nothing left for it to do, and a button that
 // does nothing is worse than no button.
 //
-// Under today's rule both come out as status === 'confirmed', so the two sets
-// are identical. That is a property of the current rule, not an invariant:
-// the rule moved 'preparing' between them twice on 2026-08-20 alone, and the
-// moment it moves again these diverge. Kept separate so that change stays a
-// one-line edit here rather than a hunt for which call sites meant which
-// question — but they are the same set today, and collapsing them is a
-// legitimate call if the duplication ever reads as an accident.
+// They used to select the same orders. Milk sourced split them: a confirmed
+// order whose milk is sourced has nothing left to buy (not toMake) but Start
+// can still move it (notStarted). So notStarted ⊇ toMake, and the Start button
+// must read notStarted — reading toMake would hide Start on an evening whose
+// milk is all bought, which is exactly the evening it is pressed. Do not
+// collapse them.
 export const isNotStarted = (o) => o.status === "confirmed";
 
 // CUSTOMERS, as opposed to orders. Added 2026-10-25 so the admin can see how
@@ -155,7 +166,8 @@ export function computeForecast(orders, settings) {
     customerCount: countCustomers(live),
     toMakeCount: toMake.length,
     doneCount: done.length,
-    // Orders the Start action would actually move. A subset of toMake.
+    // Orders the Start action would actually move: every confirmed order,
+    // sourced or not. A superset of toMake since milk sourced.
     notStartedCount: notStarted.length,
     cancelled: all.length - live.length,
   };

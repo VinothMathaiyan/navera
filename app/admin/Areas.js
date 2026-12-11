@@ -14,8 +14,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
+import {
+  areaDaysWrite,
+  DAY_SHORT,
+  dayList,
+  effectiveDays,
+  hasOwnDays,
+  normaliseDays,
+  removalNote,
+  removedDays,
+} from "./area-days";
 
-export default function Areas({ onExpired, onAreasChanged }) {
+// Delivery days per apartment (round 3, 2026-12-11): each community can have
+// its own set, or follow the global days in Settings (delivery_days null).
+// See ./area-days.js for why "use the global days" is null and never [].
+
+export default function Areas({ settings, onExpired, onAreasChanged }) {
+  const globalDays = normaliseDays(settings?.delivery_days);
   const [areas, setAreas] = useState(null);
   const [counts, setCounts] = useState({});
   const [error, setError] = useState(null);
@@ -27,12 +42,20 @@ export default function Areas({ onExpired, onAreasChanged }) {
   const [editId, setEditId] = useState(null);
   const [editName, setEditName] = useState("");
 
+  // The days editor: which area, "global" or "own", and the ticked days.
+  const [daysId, setDaysId] = useState(null);
+  const [daysMode, setDaysMode] = useState("global");
+  const [daysPick, setDaysPick] = useState([]);
+  const [daysError, setDaysError] = useState(null);
+  // Said after a save that removed days, on that area's row.
+  const [saved, setSaved] = useState(null);
+
   const load = useCallback(async () => {
     setError(null);
     try {
       // Every area, active or not — this screen is where inactive ones are
       // managed, so it must not filter them out.
-      const rows = await db("delivery_areas?select=id,name,is_active,sort_order&order=sort_order,name");
+      const rows = await db("delivery_areas?select=id,name,is_active,sort_order,delivery_days&order=sort_order,name");
       setAreas(rows ?? []);
 
       // How many customers sit in each area, so deactivating is an informed
@@ -121,6 +144,42 @@ export default function Areas({ onExpired, onAreasChanged }) {
     );
   }
 
+  function openDays(area) {
+    setDaysError(null);
+    setSaved(null);
+    setDaysMode(hasOwnDays(area) ? "own" : "global");
+    setDaysPick(effectiveDays(area, globalDays));
+    setDaysId(area.id);
+  }
+
+  function toggleDay(d) {
+    setDaysPick((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : normaliseDays([...cur, d])));
+  }
+
+  function saveDays(area) {
+    const write = areaDaysWrite(daysMode, daysPick);
+    if (!write.ok) {
+      setDaysError(write.error);
+      return;
+    }
+    const before = effectiveDays(area, globalDays);
+    const after = write.value === null ? globalDays : write.value;
+    const note = removalNote(area.name, removedDays(before, after));
+    setBusyId(area.id);
+    mutate(async () => {
+      // return=representation so a PATCH that matched nothing is not mistaken
+      // for a save.
+      const rows = await db(`delivery_areas?id=eq.${area.id}&select=id`, {
+        method: "PATCH",
+        body: { delivery_days: write.value },
+        prefer: "return=representation",
+      });
+      if (!rows || rows.length === 0) throw new Error("Nothing was saved — refresh and try again.");
+      setDaysId(null);
+      setSaved(note ? { id: area.id, text: note } : null);
+    });
+  }
+
   if (areas === null) {
     return (
       <section className="ad-areas">
@@ -130,6 +189,8 @@ export default function Areas({ onExpired, onAreasChanged }) {
     );
   }
 
+  const ownDays = areas.filter(hasOwnDays);
+
   return (
     <section className="ad-areas">
       <h2 className="ad-h">Communities</h2>
@@ -137,6 +198,13 @@ export default function Areas({ onExpired, onAreasChanged }) {
         Active communities appear in the customer&apos;s dropdown straight away.
         Turning one off hides it from new orders but keeps it on past ones —
         that is why there is no delete.
+      </p>
+      <p className="ad-fieldnote ad-days-summary" style={{ marginBottom: 14 }}>
+        Delivery days: every community follows the global days (
+        {dayList(globalDays)}) unless it has its own.{" "}
+        {ownDays.length === 0
+          ? "None has its own days."
+          : `Own days: ${ownDays.map((a) => `${a.name} (${dayList(a.delivery_days)})`).join("; ")}.`}
       </p>
 
       {error && (
@@ -183,8 +251,30 @@ export default function Areas({ onExpired, onAreasChanged }) {
                       {n} customer{n === 1 ? "" : "s"}
                       {!a.is_active && " · hidden from new orders"}
                     </span>
+                    <span className="ad-area-meta">
+                      {hasOwnDays(a) ? (
+                        <>
+                          <span className="ad-owndays">Own days</span> {dayList(a.delivery_days)}
+                        </>
+                      ) : (
+                        `Global days · ${dayList(globalDays)}`
+                      )}
+                    </span>
+                    {saved?.id === a.id && (
+                      <span className="ad-notice" role="status">
+                        {saved.text}
+                      </span>
+                    )}
                   </div>
                   <div className="ad-area-actions">
+                    <button
+                      type="button"
+                      className="ad-mini"
+                      aria-expanded={daysId === a.id}
+                      onClick={() => (daysId === a.id ? setDaysId(null) : openDays(a))}
+                    >
+                      Days
+                    </button>
                     <button
                       type="button"
                       className="ad-mini"
@@ -207,6 +297,68 @@ export default function Areas({ onExpired, onAreasChanged }) {
                   </div>
                 </>
               )}
+              {daysId === a.id && (() => {
+                const write = areaDaysWrite(daysMode, daysPick);
+                const after = daysMode === "global" ? globalDays : normaliseDays(daysPick);
+                const note = removalNote(a.name, removedDays(effectiveDays(a, globalDays), after));
+                return (
+                  <div className="ad-days-edit" role="group" aria-label={`Delivery days for ${a.name}`}>
+                    <label className="ad-mo-tick">
+                      <input
+                        type="radio"
+                        name={`days-${a.id}`}
+                        checked={daysMode === "global"}
+                        onChange={() => setDaysMode("global")}
+                      />
+                      <span>Use the global days ({dayList(globalDays)})</span>
+                    </label>
+                    <label className="ad-mo-tick">
+                      <input
+                        type="radio"
+                        name={`days-${a.id}`}
+                        checked={daysMode === "own"}
+                        onChange={() => setDaysMode("own")}
+                      />
+                      <span>Its own days</span>
+                    </label>
+                    {daysMode === "own" && (
+                      <div className="ad-days ad-days-pick">
+                        {DAY_SHORT.map((label, d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            className="ad-day"
+                            aria-pressed={daysPick.includes(d)}
+                            onClick={() => toggleDay(d)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {!write.ok && <p className="ad-fieldnote">{write.error}</p>}
+                    {note && (
+                      <p className="ad-days-warn" role="note">
+                        {note}
+                      </p>
+                    )}
+                    {daysError && <div className="ad-err" role="alert">{daysError}</div>}
+                    <div className="ad-area-actions">
+                      <button
+                        type="button"
+                        className="ad-mini is-primary"
+                        disabled={busyId === a.id || !write.ok}
+                        onClick={() => saveDays(a)}
+                      >
+                        Save days
+                      </button>
+                      <button type="button" className="ad-mini" onClick={() => setDaysId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </li>
           );
         })}

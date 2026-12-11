@@ -18,15 +18,29 @@
 // admin; leave it empty and that pack has no special price. The public order
 // page never shows or applies the subscriber price — see pricing.js for why.
 //
-// Only price is editable here. Renaming a pack or changing its weight touches
-// order_items.weight_grams history and the manual-entry sample logic
-// (AdminDashboard keys the 100g sample pack off weight_grams) and is
-// deliberately out of scope. Adding or retiring a pack is a schema-adjacent
-// decision, not a quick edit, so it also stays off this screen — use is_active
-// via a migration if a pack needs to disappear.
+// Only price is editable on an existing pack. Renaming one or changing its
+// size touches order_items.weight_grams history and the manual-entry sample
+// logic (AdminDashboard keys the 100g sample pack off weight_grams) and is
+// deliberately out of scope.
+//
+// ADDING a pack (round 3, 2026-12-11): name, kind (paneer | ghee), size, unit
+// (g | ml), price, optional weekly price, active. The checks live in
+// ./products-rules.js. "Weekly price" is subscriber_price — what weekly plans
+// are charged (_plan_total) — and ghee never has one. An active pack appears
+// on the order page and in the app straight away, which the form says.
 
 import { useCallback, useEffect, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
+import {
+  allowsWeeklyPrice,
+  KIND_LABEL,
+  KINDS,
+  newPackWrite,
+  packSize,
+  UNITS,
+} from "./products-rules";
+
+const EMPTY_PACK = { name: "", kind: "paneer", size: "", unit: "g", price: "", weekly: "", active: true };
 
 export default function Products({ onExpired, onProductsChanged }) {
   const [products, setProducts] = useState(null);
@@ -37,6 +51,12 @@ export default function Products({ onExpired, onProductsChanged }) {
   const [editPrice, setEditPrice] = useState("");
   const [editSub, setEditSub] = useState("");
 
+  const [adding, setAdding] = useState(false);
+  const [pack, setPack] = useState(EMPTY_PACK);
+  const [addError, setAddError] = useState(null);
+  const [addBusy, setAddBusy] = useState(false);
+  const [addDone, setAddDone] = useState(null);
+
   const load = useCallback(async () => {
     setError(null);
     try {
@@ -44,7 +64,7 @@ export default function Products({ onExpired, onProductsChanged }) {
       // from customers) but its price still feeds manual sample entries in
       // the order form, so it belongs on this screen too.
       const rows = await db(
-        "products?select=id,name,weight_grams,price,subscriber_price,is_active,sort_order&order=sort_order"
+        "products?select=id,name,kind,unit,weight_grams,price,subscriber_price,is_active,sort_order&order=sort_order"
       );
       setProducts(rows ?? []);
     } catch (e) {
@@ -82,7 +102,8 @@ export default function Products({ onExpired, onProductsChanged }) {
     // Subscriber price is optional: empty clears it. Only active packs have
     // one — the inactive 100g pack is the sample pack and is never sold.
     let sub = null;
-    if (p.is_active) {
+    const weeklyAllowed = allowsWeeklyPrice(p.kind, p.is_active);
+    if (weeklyAllowed) {
       const rawSub = editSub.trim();
       if (rawSub) {
         sub = Number(rawSub);
@@ -101,11 +122,46 @@ export default function Products({ onExpired, onProductsChanged }) {
     mutate(async () => {
       await db(`products?id=eq.${p.id}`, {
         method: "PATCH",
-        body: p.is_active ? { price: n, subscriber_price: sub } : { price: n },
+        // Ghee never has a weekly price, so saving one clears any stray value.
+        body: weeklyAllowed
+          ? { price: n, subscriber_price: sub }
+          : p.kind === "ghee"
+            ? { price: n, subscriber_price: null }
+            : { price: n },
         prefer: "return=minimal",
       });
       setEditId(null);
     });
+  }
+
+  async function addPack(e) {
+    e.preventDefault();
+    const maxSort = Math.max(0, ...(products ?? []).map((p) => Number(p.sort_order) || 0));
+    const write = newPackWrite(pack, products ?? [], maxSort);
+    if (write.error) {
+      setAddError(write.error);
+      return;
+    }
+    setAddBusy(true);
+    setAddError(null);
+    try {
+      const rows = await db("products?select=id,name", {
+        method: "POST",
+        body: write.body,
+        prefer: "return=representation",
+      });
+      if (!rows || rows.length === 0) throw new Error("The pack was not added — refresh and try again.");
+      setAddDone(`${write.body.name} added.`);
+      setAdding(false);
+      setPack(EMPTY_PACK);
+      await load();
+      onProductsChanged?.();
+    } catch (err) {
+      if (err instanceof SessionExpired) onExpired();
+      else setAddError(err.message);
+    } finally {
+      setAddBusy(false);
+    }
   }
 
   if (products === null) {
@@ -156,7 +212,7 @@ export default function Products({ onExpired, onProductsChanged }) {
                       }}
                     />
                   </label>
-                  {p.is_active && (
+                  {allowsWeeklyPrice(p.kind, p.is_active) && (
                     <label className="ad-priceedit">
                       <span>Subscriber</span>
                       <input
@@ -188,13 +244,19 @@ export default function Products({ onExpired, onProductsChanged }) {
                 <>
                   <div className="ad-area-main">
                     <span className="ad-area-name">
-                      {p.name} <span className="ad-area-meta">({p.weight_grams}g)</span>
+                      {p.name} <span className="ad-area-meta">({packSize(p)})</span>
+                    </span>
+                    <span className="ad-area-meta">
+                      <span className={`ad-kind kind-${p.kind ?? "paneer"}`}>
+                        {KIND_LABEL[p.kind] ?? p.kind ?? "Paneer"}
+                      </span>{" "}
+                      sold by {p.unit === "ml" ? "ml" : "g"}
                     </span>
                     <span className="ad-area-meta">
                       ₹{Number(p.price).toFixed(0)}
                       {p.subscriber_price !== null &&
                         p.subscriber_price !== undefined &&
-                        ` · subscribers ₹${Number(p.subscriber_price).toFixed(0)}`}
+                        ` · weekly / subscribers ₹${Number(p.subscriber_price).toFixed(0)}`}
                       {!p.is_active && " · hidden from new orders"}
                     </span>
                   </div>
@@ -223,6 +285,144 @@ export default function Products({ onExpired, onProductsChanged }) {
           );
         })}
       </ul>
+
+      {adding ? (
+        <form className="ad-pack-add" onSubmit={addPack}>
+          <h3 className="ad-sub">Add a pack</h3>
+          <div className="field">
+            <label htmlFor="pack-name">Name</label>
+            <input
+              id="pack-name"
+              value={pack.name}
+              placeholder="e.g. Fresh Paneer 1kg"
+              onChange={(e) => setPack({ ...pack, name: e.target.value })}
+            />
+          </div>
+          <div className="ad-pair">
+            <div className="field">
+              <label htmlFor="pack-kind">Kind</label>
+              <select
+                id="pack-kind"
+                value={pack.kind}
+                onChange={(e) => {
+                  const kind = e.target.value;
+                  const unit = KINDS.find((k) => k.value === kind)?.unit ?? pack.unit;
+                  // Ghee has no weekly price, so switching to it clears one.
+                  setPack({ ...pack, kind, unit, weekly: kind === "ghee" ? "" : pack.weekly });
+                }}
+              >
+                {KINDS.map((k) => (
+                  <option key={k.value} value={k.value}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="pack-active">Status</label>
+              <select
+                id="pack-active"
+                value={pack.active ? "on" : "off"}
+                onChange={(e) =>
+                  setPack({ ...pack, active: e.target.value === "on", weekly: e.target.value === "on" ? pack.weekly : "" })
+                }
+              >
+                <option value="on">Active — on sale</option>
+                <option value="off">Not on sale yet</option>
+              </select>
+            </div>
+          </div>
+          <div className="ad-pair">
+            <div className="field">
+              <label htmlFor="pack-size">Size</label>
+              <input
+                id="pack-size"
+                inputMode="numeric"
+                value={pack.size}
+                onChange={(e) => setPack({ ...pack, size: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="pack-unit">Unit</label>
+              <select id="pack-unit" value={pack.unit} onChange={(e) => setPack({ ...pack, unit: e.target.value })}>
+                {UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="ad-pair">
+            <div className="field">
+              <label htmlFor="pack-price">Price (₹)</label>
+              <input
+                id="pack-price"
+                inputMode="decimal"
+                value={pack.price}
+                onChange={(e) => setPack({ ...pack, price: e.target.value })}
+              />
+            </div>
+            {allowsWeeklyPrice(pack.kind, pack.active) ? (
+              <div className="field">
+                <label htmlFor="pack-weekly">Weekly price (optional)</label>
+                <input
+                  id="pack-weekly"
+                  inputMode="decimal"
+                  value={pack.weekly}
+                  placeholder="none"
+                  onChange={(e) => setPack({ ...pack, weekly: e.target.value })}
+                />
+              </div>
+            ) : (
+              <p className="ad-fieldnote ad-pack-noweekly">
+                {pack.kind === "ghee"
+                  ? "Ghee has no weekly price."
+                  : "A weekly price can be added once the pack is on sale."}
+              </p>
+            )}
+          </div>
+          <p className="ad-fieldnote">
+            {pack.active
+              ? "An active pack appears on the order page and in the app as soon as it is added."
+              : "Customers won't see it until it is switched on."}{" "}
+            The weekly price is what weekly plans and subscribers pay; empty
+            means they pay the standard price.
+          </p>
+          {addError && <div className="ad-err" role="alert">{addError}</div>}
+          <div className="ad-area-actions">
+            <button type="submit" className="ad-mini is-primary" disabled={addBusy}>
+              {addBusy ? "Adding…" : "Add pack"}
+            </button>
+            <button
+              type="button"
+              className="ad-mini"
+              onClick={() => {
+                setAdding(false);
+                setAddError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {addDone && <div className="ad-notice" role="status">{addDone}</div>}
+          <button
+            type="button"
+            className="ad-mini ad-pack-addbtn"
+            onClick={() => {
+              setPack(EMPTY_PACK);
+              setAddError(null);
+              setAddDone(null);
+              setAdding(true);
+            }}
+          >
+            Add a pack
+          </button>
+        </>
+      )}
     </section>
   );
 }

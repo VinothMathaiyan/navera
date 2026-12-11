@@ -88,6 +88,12 @@ export function summariseDate(ordersForDate, settings) {
   // figure it could read.
   const f = computeForecast(ordersForDate, settings);
 
+  // Confirmed orders whose milk is not marked sourced yet — what the row's
+  // "Mark milk sourced" button acts on. A mark, not a status: it does not
+  // change any figure above, which follow status alone.
+  const confirmed = (ordersForDate ?? []).filter((o) => o.status === "confirmed");
+  const unsourced = confirmed.filter((o) => !o.sourced_at).length;
+
   return {
     orders: f.orderCount, // cancelled excluded from the headline count
     customers: f.customerCount, // distinct people behind those orders
@@ -96,6 +102,8 @@ export function summariseDate(ordersForDate, settings) {
     // What Start can still act on — see isNotStarted. Not the same as toMake
     // now that 'preparing' counts as still to make.
     notStarted: f.notStartedCount,
+    confirmed: confirmed.length,
+    unsourced,
     cancelled: f.cancelled,
     kg: f.kg,
     litres: f.litres,

@@ -655,7 +655,11 @@
   border-radius: var(--r);
   padding: 14px 15px 13px;
 }
-.ad-order.is-cancelled { opacity: 0.62; }
+/* Cancelled orders now stay on record (2026-12-11) and carry Restore and
+   Delete controls, so the card is no longer faded with opacity — that took the
+   buttons' text under AA. A dashed border and a greyer ground say "not live"
+   instead, and the red "Cancelled" line says it in words. */
+.ad-order.is-cancelled { border-style: dashed; background: #f1eee4; }
 
 .ad-order-top {
   display: flex;
@@ -1959,3 +1963,282 @@
   accent-color: var(--green);
 }
 .ad-pickrow .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* ---------------- admin round 1 (2026-12-11) ----------------
+
+   Order source, the customer's payment choice, wallet state, cancel/delete and
+   milk sourced. Appended so nothing above moved. */
+
+.ad-src.src-app { background: #e3e8f6; color: #22346b; }
+.ad-src.src-weekly { background: #f1e2f0; color: #5a2453; }
+
+.ad-paychoice {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-weight: 600;
+  border-radius: 100px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+.ad-paychoice.pc-wallet { border-color: #b7ddc0; color: #1a5c33; }
+.ad-paychoice.pc-upi { border-color: #c5cdea; color: #22346b; }
+
+/* Collect on the doorstep. Never colour alone: it is a sentence. */
+.ad-short {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ad-notice {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: var(--r-s);
+  background: #dcf3e0;
+  color: #1a5c33;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ad-order-why { margin: 0; font-size: 13px; color: var(--muted); }
+
+.ad-sourced {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  margin-top: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1a5c33;
+}
+.ad-sourced-btn { width: 100%; margin-top: 9px; }
+
+/* Smaller than Cancel, on purpose: it is the action with no way back. */
+.ad-delete-link { font-size: 12px; margin-left: 16px; }
+.ad-order.is-cancelled .ad-delete-link { margin-left: 0; }
+
+/* Production row: Milk sourced and Start side by side in the action cell. */
+.ad-row-acts { display: inline-flex; gap: 6px; align-items: center; }
+.ad-row-sourced {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--r-s);
+  border: 1.5px solid var(--green);
+  background: var(--card);
+  color: var(--green);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-row-sourced:disabled { opacity: 0.6; cursor: default; }
+.ad-row-done { font-size: 12.5px; color: #1a5c33; font-weight: 600; }
+
+/* All Orders: payment choice and wallet state under the payment cell. */
+.ad-table .ad-short { margin-top: 3px; white-space: normal; }
+
+/* Edit on a paid order: the reason items and total are locked. */
+.ad-note.ad-locked {
+  margin-top: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-s);
+  background: #fdecc8;
+  color: var(--cocoa);
+  font-weight: 600;
+}
+
+/* ---------------- More tab (round 2, 2026-12-11) ----------------
+
+   Weekly plans, wallet, day requests, ratings. Appended so nothing above
+   moved; every selector is new.
+
+   More sits in the header beside Sign out, not in the tab row: a fifth tab
+   ended at 430px on a 360px screen. The tab row is untouched. */
+.ad-top-actions { display: flex; align-items: center; gap: 8px; }
+.ad-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  background: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  color: var(--cream);
+  border-radius: var(--r-s);
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-more:hover { border-color: var(--mustard); color: var(--mustard); }
+.ad-more[aria-pressed="true"] { background: var(--cream); color: var(--green); border-color: var(--cream); }
+
+.ad-count {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.ad-filter .ad-count { margin-left: 6px; }
+
+.ad-mo-switch { flex-wrap: wrap; }
+
+.ad-mo-card {
+  margin-top: 11px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  padding: 14px 15px 13px;
+}
+.ad-orderlist > .ad-mo-card { margin-top: 0; }
+.ad-mo-card.plan-paused { border-left: 4px solid var(--mustard); }
+.ad-mo-card.plan-cancelled,
+.ad-mo-card.is-done { border-style: dashed; background: #f1eee4; }
+
+.ad-status.st-plan-active { background: #dcf3e0; color: #1a5c33; }
+.ad-status.st-plan-paused { background: #fdecc8; color: var(--cocoa); }
+.ad-status.st-plan-cancelled { background: #f6e3de; color: var(--danger); }
+
+.ad-mo-sub { margin-top: 6px; font-size: 13.5px; color: var(--muted); }
+.ad-mo-date { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.ad-mo-stars { margin-top: 8px; font-size: 18px; letter-spacing: 2px; color: var(--mustard-dk); }
+
+.ad-mo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.ad-mo-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-mo-tick input { width: 22px; height: 22px; accent-color: var(--green); }
+
+.ad-wa.ad-mo-wa {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+.ad-mo-gap { margin-top: 30px; }
+.ad-mo-search { display: flex; align-items: flex-end; gap: 9px; }
+.ad-mo-search .field { flex: 1 1 auto; margin: 0; }
+.ad-mo-search .ad-step { flex: 0 0 auto; min-width: 80px; }
+
+.ad-mo-results { list-style: none; margin: 10px 0 0; padding: 0; }
+.ad-mo-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--card);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ad-mo-pick span { font-size: 13px; color: var(--muted); }
+
+.ad-mo-wallet {
+  margin-top: 12px;
+  padding: 14px 15px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.ad-mo-credit { margin-top: 16px; }
+.ad-mo-full { width: 100%; margin-top: 10px; }
+.ad-mo-table { min-width: 520px; }
+.ad-mo-table td.is-neg { color: var(--danger); }
+
+/* Four sections, two per row on a phone so none is squeezed; one row from md. */
+.ad-mo-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .ad-mo-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ---------------- round 3 (2026-12-11): apartment days, packs ---------------- */
+
+/* The days editor opens under its community's row, full width. */
+.ad-days-edit {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ad-days-edit .ad-days { margin: 4px 0; }
+.ad-days-warn {
+  margin: 4px 0;
+  padding: 9px 11px;
+  border-radius: var(--r-s);
+  background: #fdecc8;
+  color: var(--cocoa);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+/* Not colour alone: it is a word. */
+.ad-owndays {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ad-area .ad-notice { margin-top: 6px; }
+
+.ad-kind {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--sage);
+  color: var(--green-deep);
+}
+.ad-kind.kind-ghee { background: #fdecc8; color: var(--cocoa); }
+
+.ad-pack-add {
+  margin-top: 12px;
+  padding: 14px 15px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.ad-pack-add .ad-sub { margin-top: 0; }
+.ad-pack-noweekly { align-self: end; margin: 0 0 12px; }
+.ad-pack-addbtn { margin-top: 4px; }
