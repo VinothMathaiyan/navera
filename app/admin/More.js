@@ -28,6 +28,7 @@ import {
   PLAN_PAYMENT_LABEL,
   planArea,
   planPacks,
+  planMessage,
   planPrice,
   planStatusText,
   REQUEST_REASON_LABEL,
@@ -198,7 +199,7 @@ function Plans({ today, onExpired }) {
                 <div>
                   <div className="ad-order-name">{c.name ?? "Unknown"}</div>
                   <div className="ad-order-where">
-                    {c.area?.name ?? "—"} · {c.flat ?? "—"}
+                    {c.area?.name ?? "—"} · {c.flat ?? "—"} · {c.phone ?? "—"}
                   </div>
                 </div>
                 <span className={`ad-status st-plan-${p.status}`}>{planStatusText(p)}</span>
@@ -215,6 +216,11 @@ function Plans({ today, onExpired }) {
                 {skips.length > 0
                   ? `Skipping ${skips.map(shortDate).join(", ")}`
                   : "No upcoming skips"}
+              </div>
+              <div className="ad-mo-actions">
+                <WaLink phone={c.phone} text={planMessage(p)}>
+                  WhatsApp
+                </WaLink>
               </div>
             </article>
           );
@@ -699,13 +705,13 @@ function Requests({ timezone, onChanged, onExpired }) {
           aria-pressed={show === "done"}
           onClick={() => setShow("done")}
         >
-          Done ({all.length - open})
+          Followed up ({all.length - open})
         </button>
       </div>
 
       {(error || rowError) && <div className="ad-err" role="alert">{error || rowError}</div>}
       {rows && shown.length === 0 && (
-        <div className="ad-empty">{show === "open" ? "No open requests." : "Nothing marked done yet."}</div>
+        <div className="ad-empty">{show === "open" ? "No open requests." : "Nothing marked followed up yet."}</div>
       )}
 
       <div className="ad-orderlist">
@@ -741,7 +747,7 @@ function Requests({ timezone, onChanged, onExpired }) {
                     disabled={busyId === r.id}
                     onChange={() => toggle(r)}
                   />
-                  <span>{done ? `Done ${stampDate(r.handled_at, timezone)}` : "Done"}</span>
+                  <span>{done ? `Followed up ${stampDate(r.handled_at, timezone)}` : "Followed up"}</span>
                 </label>
                 <WaLink phone={c.phone} text={requestMessage(r)}>
                   WhatsApp

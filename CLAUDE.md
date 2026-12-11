@@ -901,8 +901,12 @@ with `source` `'app'` / `'weekly'`, a `payment_choice` (`cod` | `upi` |
   the function's checks so the form can say what's wrong first, but the
   database decides and its message is shown as written. Admin cannot insert
   into `wallet_ledger` directly: RLS refuses it, verified.
-- **Day requests:** newest first, Open / Done filter. The Done tick is the
-  only write, `handled_at` = now or null.
+- **Weekly plans show the customer's phone** with a WhatsApp link, like the
+  Wallet short and Day requests rows.
+- **Day requests:** newest first, Open / Followed up filter. The "Followed up"
+  tick is the only write, `handled_at` = now or null. It was called "Done"
+  until the founder renamed it (2026-12-11), because "Done" read as a
+  delivery. The open count on the More button is unchanged.
 - **Ratings:** reviews on delivered orders only, newest first. Any others are
   counted and said, not silently hidden. The Approved toggle writes
   `reviews.approved` and nothing else.

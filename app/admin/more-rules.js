@@ -221,6 +221,13 @@ export const openRequestCount = (rows) => (rows ?? []).filter(isOpenRequest).len
 // request carries none.
 export const requestArea = (r) => r?.area?.name ?? r?.customer?.area?.name ?? "";
 
+// Opening line for a WhatsApp to a weekly-plan customer. Names the plan's day
+// so the customer knows which plan it is about; nothing else is pre-filled.
+export function planMessage(p) {
+  const first = (p?.customer?.name ?? "").trim().split(" ")[0] || "there";
+  return `Hi ${first}, this is Navera, about your ${weekdayName(p?.weekday)} weekly paneer.`;
+}
+
 export function requestMessage(r) {
   const first = (r?.customer?.name ?? "").trim().split(" ")[0] || "there";
   const day =

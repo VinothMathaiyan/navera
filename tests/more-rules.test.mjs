@@ -147,3 +147,11 @@ test("ratings: delivered only, newest first, the rest counted", () => {
 test("timestamps print as the kitchen's date", () => {
   assert.equal(m.stampDate("2026-12-12T19:30:00Z", "Asia/Kolkata"), "Sun 13 Dec");
 });
+
+test("plan WhatsApp names the customer and the plan's day", () => {
+  assert.equal(
+    m.planMessage({ weekday: 0, customer: { name: "Ravi Kumar" } }),
+    "Hi Ravi, this is Navera, about your Sunday weekly paneer."
+  );
+  assert.match(m.planMessage({ weekday: 5 }), /^Hi there,/);
+});
