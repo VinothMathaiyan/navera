@@ -54,7 +54,27 @@ export default function Production({ orders, settings, dates, today, onChanged, 
         { method: "PATCH", body: { status: "preparing" }, prefer: "return=representation" }
       );
       const ids = (changed ?? []).map((o) => o.id);
-      setLastBulk(ids.length ? { date, ids } : null);
+      setLastBulk(ids.length ? { date, ids, kind: "start" } : null);
+    });
+  }
+
+  // The evening's milk is bought: stamp sourced_at on that day's confirmed
+  // orders that are not stamped yet. Status is left alone — Milk sourced sits
+  // between Confirmed and Preparing as a mark, and customers see it in the
+  // app's tracker.
+  function markSourced(date) {
+    setBusyDate(date);
+    run(async () => {
+      const changed = await db(
+        `orders?delivery_date=eq.${date}&status=eq.confirmed&sourced_at=is.null&select=id`,
+        {
+          method: "PATCH",
+          body: { sourced_at: new Date().toISOString() },
+          prefer: "return=representation",
+        }
+      );
+      const ids = (changed ?? []).map((o) => o.id);
+      setLastBulk(ids.length ? { date, ids, kind: "sourced" } : null);
     });
   }
 
@@ -65,7 +85,7 @@ export default function Production({ orders, settings, dates, today, onChanged, 
       const list = lastBulk.ids.map((id) => `"${id}"`).join(",");
       await db(`orders?id=in.(${list})`, {
         method: "PATCH",
-        body: { status: "confirmed" },
+        body: lastBulk.kind === "sourced" ? { sourced_at: null } : { status: "confirmed" },
         prefer: "return=minimal",
       });
       setLastBulk(null);
@@ -109,7 +129,7 @@ export default function Production({ orders, settings, dates, today, onChanged, 
                 <th scope="col" className="num">Lemons</th>
                 {/* No visible header: the buttons below label themselves, and a
                     word here would read as another column of data. */}
-                <th scope="col"><span className="sr-only">Start the batch</span></th>
+                <th scope="col"><span className="sr-only">Milk sourced and start the batch</span></th>
               </tr>
             </thead>
             <tbody>
@@ -131,24 +151,41 @@ export default function Production({ orders, settings, dates, today, onChanged, 
                       Only on rows with something left to make — a Start on a
                       finished or empty day is a button that does nothing. */}
                   <td className="act">
-                    {r.notStarted > 0 ? (
-                      <button
-                        type="button"
-                        className="ad-row-start"
-                        disabled={busyDate === r.date}
-                        // "Start" alone is ambiguous once it is out of a
-                        // full-width block, so the accessible name carries the
-                        // date and the count the visible column already shows.
-                        aria-label={`Start ${short(r.date)} — ${r.notStarted} order${
-                          r.notStarted === 1 ? "" : "s"
-                        }`}
-                        onClick={() => markPreparing(r.date)}
-                      >
-                        {busyDate === r.date ? "…" : "Start"}
-                      </button>
-                    ) : (
-                      <span className="soft">—</span>
-                    )}
+                    <span className="ad-row-acts">
+                      {r.unsourced > 0 ? (
+                        <button
+                          type="button"
+                          className="ad-row-sourced"
+                          disabled={busyDate === r.date}
+                          aria-label={`Mark milk sourced for ${short(r.date)} — ${r.unsourced} order${
+                            r.unsourced === 1 ? "" : "s"
+                          }`}
+                          onClick={() => markSourced(r.date)}
+                        >
+                          {busyDate === r.date ? "…" : "Mark milk sourced"}
+                        </button>
+                      ) : (
+                        r.confirmed > 0 && <span className="ad-row-done">✓ Milk sourced</span>
+                      )}
+                      {r.notStarted > 0 ? (
+                        <button
+                          type="button"
+                          className="ad-row-start"
+                          disabled={busyDate === r.date}
+                          // "Start" alone is ambiguous once it is out of a
+                          // full-width block, so the accessible name carries the
+                          // date and the count the visible column already shows.
+                          aria-label={`Start ${short(r.date)} — ${r.notStarted} order${
+                            r.notStarted === 1 ? "" : "s"
+                          }`}
+                          onClick={() => markPreparing(r.date)}
+                        >
+                          {busyDate === r.date ? "…" : "Start"}
+                        </button>
+                      ) : (
+                        <span className="soft">—</span>
+                      )}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -182,7 +219,9 @@ export default function Production({ orders, settings, dates, today, onChanged, 
             orders only — anything already preparing, dispatched or delivered
             has had its milk bought, and cancelled orders are excluded
             entirely. <strong>Start</strong> marks that whole evening&apos;s
-            batch as preparing, which takes it out of these figures.
+            batch as preparing, which takes it out of these figures.{" "}
+            <strong>Mark milk sourced</strong> stamps the day&apos;s confirmed
+            orders as having their milk bought; it changes no figure here.
           </p>
 
           <p className="ad-note">
@@ -198,7 +237,8 @@ export default function Production({ orders, settings, dates, today, onChanged, 
             <div className="ad-undo" role="status">
               <span>
                 {lastBulk.ids.length} order{lastBulk.ids.length === 1 ? "" : "s"}{" "}
-                on {short(lastBulk.date)} marked preparing.
+                on {short(lastBulk.date)} marked{" "}
+                {lastBulk.kind === "sourced" ? "milk sourced" : "preparing"}.
               </span>
               <button type="button" className="ad-mini" onClick={undoBulk}>
                 Undo

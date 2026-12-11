@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { currentSession, db, dbAll, signIn, signOut, SessionExpired } from "../../lib/admin";
+import { adminRpc, currentSession, db, dbAll, signIn, signOut, SessionExpired } from "../../lib/admin";
 import { computeForecast } from "./forecast";
 import {
   isPending,
@@ -12,6 +12,17 @@ import {
 } from "./payments";
 import { unitPrice, hasSubscriberPrice } from "./pricing";
 import { findAlreadyAdded } from "./duplicates";
+import {
+  canDelete,
+  isWalletHeld,
+  isWalletPaid,
+  isWalletShort,
+  nowInZone,
+  PAYMENT_CHOICE_LABEL,
+  refundOnCancel,
+  restoreCheck,
+  restoreWrite,
+} from "./order-rules";
 import { packLine } from "../format";
 import Settings from "./Settings";
 import Products from "./Products";
@@ -84,6 +95,23 @@ function isoInZone(ts, timezone) {
   }
 }
 
+// "6:12 PM, Fri 11 Dec" for a timestamptz, in the kitchen's timezone.
+function stampInZone(ts, timezone) {
+  try {
+    const time = new Intl.DateTimeFormat("en-IN", {
+      timeZone: timezone,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+      .format(new Date(ts))
+      .toUpperCase();
+    return `${time}, ${dayDate(isoInZone(ts, timezone))}`;
+  } catch {
+    return "";
+  }
+}
+
 // The next `count` delivery days, starting with today if today is one — the
 // morning of a delivery is exactly when the forecast matters most.
 function upcomingDeliveryDates(deliveryDays, fromISO, count = 8) {
@@ -103,6 +131,7 @@ export const SOURCE_LABEL = {
   qr: "QR",
   manual: "Manual",
   weekly: "Weekly",
+  app: "App",
 };
 
 // The community an order card shows under the customer's name — the same value
@@ -130,6 +159,9 @@ const ORDER_SELECT =
   "id,reference,delivery_date,status,source,subtotal,delivery_charge,total,notes," +
   "time_preference,address_note,created_at," +
   "order_type,payment_status,payment_method,paid_at," +
+  // What the customer chose to pay with (app and weekly orders), whether the
+  // wallet was short, and when the milk was sourced for it.
+  "payment_choice,wallet_short,sourced_at," +
   "customer:customers(id,name,phone,flat,is_subscriber,area:delivery_areas(name))," +
   // product_id travels with each item now, purely so EditOrder can match a
   // line back to a row in `products` (or to the sample pack) without
@@ -149,6 +181,7 @@ const ORDER_SELECT =
 const ALL_ORDERS_SELECT =
   "id,reference,delivery_date,created_at,status,source,order_type," +
   "payment_status,payment_method,total,subtotal,delivery_name,delivery_area_id," +
+  "payment_choice,wallet_short," +
   "customer:customers(name,phone,flat,area:delivery_areas(name))," +
   "items:order_items(quantity,weight_grams,unit_price)";
 
@@ -1818,6 +1851,9 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
   const [error, setError] = useState(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // What the last cancel did with money, said once on this card.
+  const [notice, setNotice] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
   // Marking paid asks how, because "paid" without a method is the thing that
@@ -1854,23 +1890,26 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
       });
   }
 
-  // Cancel deletes the order for good (founder decision, 2026-11-03: a
-  // cancelled order should not stay in the database). order_items go with it by
-  // ON DELETE CASCADE. `return=representation` is what makes this checkable: a
-  // DELETE that matches nothing answers 204 exactly like one that worked, so
-  // without the returned id an already-gone order — or one RLS refused — would
-  // look like success and the card would just sit there.
+  // Cancel keeps the order (decision 2026-12-11, replacing 2026-11-03's
+  // "cancel deletes for good"). It goes through admin_cancel_order, because
+  // wallet money can only move through the database: the order is marked
+  // cancelled, a wallet hold is released, and money already paid by UPI or
+  // from the wallet is refunded to the customer's wallet.
   function cancelOrder() {
+    const wasHeld = isWalletHeld(order);
     setStatusBusy(true);
     setError(null);
-    db(`orders?id=eq.${order.id}&select=id`, {
-      method: "DELETE",
-      prefer: "return=representation",
-    })
-      .then((rows) => {
-        if (!rows || rows.length === 0) {
-          setError("Nothing was deleted — this order may already be gone. Refreshing the list.");
-        }
+    adminRpc("admin_cancel_order", { p_order_id: order.id })
+      .then((r) => {
+        const refunded = Number(r?.refunded_to_wallet) || 0;
+        setNotice(
+          refunded > 0
+            ? `Refunded ${rupees(refunded)} to wallet.`
+            : wasHeld
+              ? "Wallet hold released."
+              : null
+        );
+        setOffer(null);
         onStatusChanged?.();
       })
       .catch((e) => {
@@ -1881,6 +1920,69 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
         setStatusBusy(false);
         setConfirmCancel(false);
       });
+  }
+
+  // Delete for good: unpaid orders only, and the database has the last word —
+  // admin_delete_order refuses anything with a payment record, and its message
+  // is shown as written.
+  function deleteOrder() {
+    setStatusBusy(true);
+    setError(null);
+    adminRpc("admin_delete_order", { p_order_id: order.id })
+      .then(() => onStatusChanged?.())
+      .catch((e) => {
+        if (e instanceof SessionExpired) onExpired();
+        else setError(e.message);
+      })
+      .finally(() => {
+        setStatusBusy(false);
+        setConfirmDelete(false);
+      });
+  }
+
+  // Restore: back to confirmed, before the cutoff only. A wallet order takes
+  // its hold back, so the wallet is checked first; if it no longer covers the
+  // order it comes back marked short instead (see restoreWrite).
+  async function restoreOrder() {
+    setStatusBusy(true);
+    setError(null);
+    try {
+      let available = 0;
+      if (order.payment_choice === "wallet" && !order.wallet_short) {
+        const w = await adminRpc("admin_wallet_summary", { p_customer_id: customer.id });
+        available = (Number(w?.balance) || 0) - (Number(w?.reserved) || 0);
+      }
+      await db(`orders?id=eq.${order.id}&status=eq.cancelled`, {
+        method: "PATCH",
+        body: restoreWrite(order, available),
+        prefer: "return=minimal",
+      });
+      setNotice(null);
+      onStatusChanged?.();
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setError(e.message);
+    } finally {
+      setStatusBusy(false);
+    }
+  }
+
+  // Milk sourced is a mark on the order, not a status: it sets sourced_at and
+  // leaves status alone. Customers see it as a step in the app's tracker.
+  function setSourced(on) {
+    setStatusBusy(true);
+    setError(null);
+    db(`orders?id=eq.${order.id}`, {
+      method: "PATCH",
+      body: { sourced_at: on ? new Date().toISOString() : null },
+      prefer: "return=minimal",
+    })
+      .then(() => onStatusChanged?.())
+      .catch((e) => {
+        if (e instanceof SessionExpired) onExpired();
+        else setError(e.message);
+      })
+      .finally(() => setStatusBusy(false));
   }
 
   /* Payment. Writes orders.payment_status and orders.payment_method only —
@@ -1908,6 +2010,12 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
 
   const sample = isSample(order);
   const waiting = pendingDays(order, today);
+  const walletPaid = isWalletPaid(order);
+  const walletHeld = isWalletHeld(order);
+  const walletShort = isWalletShort(order);
+  const refund = order.status === "cancelled" ? refundOnCancel(order) : 0;
+  const restore = restoreCheck(order, settings, nowInZone(timezone));
+  const deletable = canDelete(order);
 
   const forward = nextStatus(order.status);
   const back = prevStatus(order.status);
@@ -1974,6 +2082,43 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
     },
   };
 
+  // The smaller, separate action. Two steps, says plainly there is no undo,
+  // and shows the database's own message if it refuses.
+  function renderDelete() {
+    return confirmDelete ? (
+      <div className="ad-confirm" role="alert">
+        <span>
+          Delete {order.reference} for good? It is removed from the records
+          and can&apos;t be restored.
+        </span>
+        <div className="ad-confirm-actions">
+          <button
+            type="button"
+            className="ad-step is-danger"
+            disabled={statusBusy}
+            onClick={deleteOrder}
+          >
+            {statusBusy ? "Deleting…" : "Yes, delete for good"}
+          </button>
+          <button type="button" className="ad-step" onClick={() => setConfirmDelete(false)}>
+            Keep it
+          </button>
+        </div>
+      </div>
+    ) : (
+      <button
+        type="button"
+        className="ad-cancel-link ad-delete-link"
+        onClick={() => {
+          setConfirmCancel(false);
+          setConfirmDelete(true);
+        }}
+      >
+        Delete for good
+      </button>
+    );
+  }
+
   // Every one of these is a plain anchor to wa.me and nothing more. WhatsApp
   // opens with the text prefilled and still needs its own Send pressed, so no
   // message ever leaves without a human reading it first.
@@ -2002,6 +2147,14 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {/* A sample is marked on the card itself as well as by the tint,
               so it is never colour alone that says this one was free. */}
           {sample && <span className="ad-sample-tag">Sample</span>}
+          {order.payment_choice && !sample && (
+            <span className={`ad-paychoice pc-${order.payment_choice}`}>
+              {PAYMENT_CHOICE_LABEL[order.payment_choice] ?? order.payment_choice}
+            </span>
+          )}
+          {walletShort && (
+            <span className="ad-short">Wallet short — collect on delivery</span>
+          )}
           <span className={`ad-status st-${order.status}`}>
             {STATUS_LABEL[order.status] ?? order.status}
           </span>
@@ -2061,23 +2214,35 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
 
       {error && <div className="ad-err">{error}</div>}
 
+      {notice && (
+        <div className="ad-notice" role="status">
+          {notice}
+        </div>
+      )}
+
       {order.status === "cancelled" ? (
         <>
           <div className="ad-order-cancelled">Cancelled — not counted in the forecast</div>
-          {/* Legacy rows only. Cancel deletes the order now, so nothing makes a
-              cancelled one any more — but if one ever turns up (a row set by
-              hand in the database, say) it must not render as a live order, and
-              it can still be put back. */}
+          {/* Said from the row itself, so it is still true after a reload.
+              admin_cancel_order refunds exactly this case. */}
+          {refund > 0 && !notice && (
+            <div className="ad-notice">Refunded {rupees(refund)} to wallet.</div>
+          )}
           <div className="ad-order-actions">
-            <button
-              type="button"
-              className="ad-step"
-              disabled={statusBusy}
-              onClick={() => setStatus("confirmed")}
-            >
-              Restore to confirmed
-            </button>
+            {restore.ok ? (
+              <button
+                type="button"
+                className="ad-step"
+                disabled={statusBusy}
+                onClick={restoreOrder}
+              >
+                {statusBusy ? "…" : "Restore to confirmed"}
+              </button>
+            ) : (
+              restore.reason && <p className="ad-order-why">{restore.reason}</p>
+            )}
           </div>
+          {deletable && renderDelete()}
         </>
       ) : (
         <>
@@ -2086,6 +2251,18 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {sample ? (
             <div className="ad-pay is-na">
               <span className="ad-pay-state">Sample — nothing to collect</span>
+            </div>
+          ) : walletPaid ? (
+            /* Taken by the database when it was marked Delivered. Nothing to
+               undo by hand: the ledger is append-only. */
+            <div className="ad-pay is-paid">
+              <span className="ad-pay-state">Paid from wallet</span>
+            </div>
+          ) : walletHeld ? (
+            <div className="ad-pay is-na">
+              <span className="ad-pay-state">
+                Wallet · {rupees(order.total)} — taken when delivered
+              </span>
             </div>
           ) : order.payment_status === "paid" ? (
             <div className="ad-pay is-paid">
@@ -2174,6 +2351,35 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
             </button>
           </div>
 
+          {/* Between Confirmed and Preparing: the milk for this order has been
+              bought. A timestamp, not a status. */}
+          {order.sourced_at ? (
+            <div className="ad-sourced">
+              <span>✓ Milk sourced · {stampInZone(order.sourced_at, timezone)}</span>
+              {order.status === "confirmed" && (
+                <button
+                  type="button"
+                  className="ad-mini"
+                  disabled={statusBusy}
+                  onClick={() => setSourced(false)}
+                >
+                  Undo
+                </button>
+              )}
+            </div>
+          ) : (
+            order.status === "confirmed" && (
+              <button
+                type="button"
+                className="ad-step ad-sourced-btn"
+                disabled={statusBusy}
+                onClick={() => setSourced(true)}
+              >
+                Milk sourced
+              </button>
+            )
+          )}
+
           {/* The bridge between the two axes, and the only place they touch:
               a status change SUGGESTS its message. Tapping it opens WhatsApp
               with the text prefilled; WhatsApp's own Send still has to be
@@ -2237,9 +2443,14 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {confirmCancel ? (
             <div className="ad-confirm" role="alert">
               <span>
-                Cancel {order.reference}? This deletes the order for good — it
-                can&apos;t be restored. It also stops counting toward
-                tomorrow&apos;s milk and paneer.
+                Cancel {order.reference}? It stays on record as cancelled and
+                stops counting toward the milk and paneer.
+                {refundOnCancel(order) > 0
+                  ? ` ${rupees(refundOnCancel(order))} already paid goes back to their wallet.`
+                  : walletHeld
+                    ? " The wallet hold is released."
+                    : ""}{" "}
+                You can restore it until the cutoff.
               </span>
               <div className="ad-confirm-actions">
                 <button
@@ -2248,7 +2459,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
                   disabled={statusBusy}
                   onClick={cancelOrder}
                 >
-                  {statusBusy ? "Deleting…" : "Yes, cancel and delete"}
+                  {statusBusy ? "Cancelling…" : "Yes, cancel it"}
                 </button>
                 <button
                   type="button"
@@ -2263,11 +2474,15 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
             <button
               type="button"
               className="ad-cancel-link"
-              onClick={() => setConfirmCancel(true)}
+              onClick={() => {
+                setConfirmDelete(false);
+                setConfirmCancel(true);
+              }}
             >
               Cancel this order
             </button>
           )}
+          {deletable && !confirmCancel && renderDelete()}
         </>
       )}
     </article>

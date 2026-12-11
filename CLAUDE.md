@@ -35,6 +35,17 @@ says "Fresh Paneer, Every Week" instead of subscription.
   Build, or test with a real person. If asked to re-review the plan, say so
   and propose building instead.
 
+## Supabase DEV project — test against this, never the live one
+
+Since 2026-12-11 there is a DEV project, ref `rnwsmaktsklyyceyjtga`, with the
+live schema plus the app's additions (wallet, weekly, app orders). Local work
+reads it through a git-ignored `.env.local` setting `NEXT_PUBLIC_SUPABASE_URL`
+/ `NEXT_PUBLIC_SUPABASE_KEY`; Vercel **preview** deployments use the same DEV
+values, and production stays on the live project below. **Never point a test
+at the live project.** Test orders on DEV carry `ADMIN-R1 TEST` (or similar)
+in `notes`; one with a wallet ledger entry cannot be deleted (the ledger's
+foreign key is `ON DELETE RESTRICT`), so it stays as a cancelled row.
+
 ## Supabase — already live, do not recreate
 
 - Project: **Navera**, ref `vslcxoshqwlomdrdpmqx`, region `ap-south-1` (Mumbai)
@@ -465,6 +476,17 @@ tables directly — the `admin manages X` policies (`ALL` / `to authenticated`
 / `USING true`) plus full table GRANTs to `authenticated` cover every table.
 **Do not add SECURITY DEFINER functions for admin features.**
 
+**The one exception is wallet money (2026-12-11).** The wallet ledger is
+append-only, so anything that can move wallet money goes through a
+`SECURITY DEFINER` function that checks `public.is_admin()` itself:
+`admin_cancel_order(p_order_id)`, `admin_delete_order(p_order_id)`,
+`admin_wallet_adjust(p_customer_id, p_amount, p_type, p_note)` and
+`admin_wallet_summary(p_customer_id)`. The admin calls them through `adminRpc`
+in `lib/admin.js`. Nothing else in the admin should, and no new definer
+function should be added for a feature that does not touch wallet money.
+Admin access itself is now limited to the `admins` table via `is_admin()` —
+the `admin manages X` policies read `is_admin()`, not `USING true`.
+
 - `lib/admin.js` — password sign-in against `/auth/v1/token`, session in
   `localStorage`, proactive refresh a minute before expiry plus one retry on a
   401, and a `db()` helper for authenticated PostgREST calls. No SDK, matching
@@ -625,19 +647,29 @@ jobs is what made it unpredictable.
 
 - **STATUS is the only thing on the card that writes `orders.status`.** One
   row, advance and back, along `confirmed → preparing → dispatched →
-  delivered`. Cancel is separate, and **since 2026-11-03 it deletes the order
-  permanently** — founder decision: a cancelled order should not stay in the
-  database. It keeps its two-step confirmation, which now says plainly that the
-  order cannot be restored; there is no undo. It is a `DELETE` of the `orders`
-  row (`order_items` follow by `ON DELETE CASCADE`) that asks PostgREST to
-  return the deleted id, because a delete matching nothing answers `204` just
-  like one that worked and would look like success. The `cancelled` status
-  still exists in the schema and a legacy cancelled row still renders with a
-  Restore button, but nothing creates one any more. Side effects worth knowing:
-  a deleted order no longer counts toward `max_orders_per_phone_per_day`, and
-  the customer's private link to it opens the generic "This link didn't open"
-  page. The 13 cancelled orders that existed (NAV-007 … NAV-125) were deleted
-  the same day, along with the one customer whose only order was cancelled.
+  delivered`. Cancel is separate.
+- **Cancel keeps the order (founder decision, 2026-12-11).** This replaces the
+  2026-11-03 rule "Cancel deletes for good". Cancel calls
+  `admin_cancel_order`: the order stays, marked `cancelled`; a wallet hold is
+  released (holds are computed from live orders by `_wallet_reserved`, so the
+  status change is what releases it); and money already paid by **UPI or from
+  the wallet** goes back to the customer's wallet as a `refund` ledger entry.
+  Cash is not refunded by the function. The card says "Refunded ₹X to wallet"
+  when that happened. Cancel keeps a two-step confirmation.
+  - **Restore** stays for cancelled orders **not yet past the cutoff** (the
+    day before delivery at `settings.cutoff_time`, in `settings.timezone`).
+    It is refused for an order that was refunded to the wallet — restoring it
+    would give the customer the paneer and the money. Restoring a wallet order
+    checks `admin_wallet_summary` first; if balance − reserved no longer covers
+    it, it comes back `payment_choice 'cod'`, `wallet_short true`, the same way
+    the weekly job marks a short order.
+  - **Delete for good** is a separate, smaller action, shown only for unpaid
+    orders, with its own two-step confirmation. It calls `admin_delete_order`,
+    which refuses anything paid or with any wallet ledger entry; the
+    database's message is shown as written. `order_items` follow by cascade.
+  - The rules live in `app/admin/order-rules.js` (pure, "now" passed in).
+  - The 13 cancelled orders deleted on 2026-11-03 are gone for good; that was
+    the rule then.
 - **MESSAGE writes nothing, ever.** One WhatsApp button opening a menu of four
   templates — Confirm, Dispatch, Reminder (§21), Feedback (§27). All four are
   plain anchors to `wa.me`. **Dispatch no longer sets `status='dispatched'`.**
@@ -776,6 +808,43 @@ jobs is what made it unpredictable.
     `count(distinct customer_id)`.
   - Samples count, as they do everywhere in this module — no `order_type`
     filter.
+
+#### App, weekly and wallet orders on the admin — added 2026-12-11
+
+The customer app (separate from this repo) and the weekly job write orders
+with `source` `'app'` / `'weekly'`, a `payment_choice` (`cod` | `upi` |
+`wallet`), `wallet_short`, `subscription_id` and the step timestamps
+`sourced_at` / `prepared_at` / `dispatched_at` / `delivered_at`.
+`payment_method` can be `'wallet'`.
+
+- **Badges on every card and in All Orders:** App and Weekly source chips,
+  the customer's choice (Pay on delivery / Wallet / UPI), and **"Wallet short
+  — collect on delivery"**.
+- **Wallet payment is taken by the database, never by a control.** The
+  `orders_wallet_on_delivered` trigger debits the wallet when a wallet order
+  is marked Delivered. Such an order shows "Paid from wallet" with no payment
+  control; before delivery it shows "Wallet — taken when delivered", also with
+  no control. "Paid (Wallet)" exists in `PAYMENT_CHOICES` as a display value
+  only and is filtered out of every drop-down; `paymentWrite` throws on it.
+- **Short is two cases, and the UI treats both as short:** `wallet_short`
+  true (flagged when the order was made), **or** a wallet order that is
+  delivered and still pending — the trigger logs a failed debit to
+  `wallet_debit_failures` and leaves `wallet_short` false. Either way the
+  normal Paid (cash/UPI) choice applies. See `isWalletShort`.
+- **Milk sourced** is a mark between Confirmed and Preparing: it sets
+  `sourced_at` and leaves `status` alone. One button on a confirmed card
+  (shown with its time once set, with Undo while still confirmed), and "Mark
+  milk sourced" per day on the Production tab for that day's confirmed orders
+  not yet stamped. Customers see the step in the app's tracker. It changes
+  **no** forecast figure — the counting rule still reads status only. The
+  timestamp is the browser's clock; there is no trigger for it.
+- **Nothing filters on `source`.** Production, the forecast and Money count app
+  and weekly orders exactly like any other. Weekly orders are created by the
+  `navera-weekly-orders` pg_cron job (`_create_due_weekly_orders`, every 15
+  minutes) after each cutoff, so they appear by themselves.
+- **Cancelled orders are no longer faded with opacity** — they now carry
+  Restore and Delete, and opacity took the button text under AA. A dashed
+  border and greyer ground mark them instead.
 
 #### Payment tracking and samples (`app/admin/payments.js`)
 
@@ -922,7 +991,7 @@ read-only rule this tab had. The Dashboard card still does both too.
   drop-down: `{payment_status, payment_method}` only (Pending / Paid (UPI) /
   Paid (Cash), so "paid" always carries a method). Each change saves at once.
 - **Paid → Pending asks first**, because it clears `paid_at` and the method.
-- **Not in the drop-downs:** Cancel (it deletes; stays on the Dashboard with its
+- **Not in the drop-downs:** Cancel and Delete for good (both stay on the Dashboard with their
   two-step confirmation). Samples have no payment drop-down.
 - Status can jump to any step, not just the next one. No WhatsApp message is
   offered from this table.

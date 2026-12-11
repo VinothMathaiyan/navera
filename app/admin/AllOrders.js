@@ -23,6 +23,7 @@ import {
   isPending,
   isSale,
   PAYMENT_CHOICES,
+  PICKABLE_PAYMENT_CHOICES,
   paymentChoice,
   paymentWrite,
 } from "./payments";
@@ -34,6 +35,13 @@ import {
   sortOrders,
 } from "./orders-sort";
 import StatusPicker from "./StatusPicker";
+import {
+  isWalletHeld,
+  isWalletPaid,
+  isWalletShort,
+  PAYMENT_CHOICE_LABEL,
+  refundOnCancel,
+} from "./order-rules";
 import {
   isAllStatuses,
   matchesStatus,
@@ -118,10 +126,25 @@ const PAYMENT_LABEL = { pending: "Payment pending", paid: "Paid" };
 
 function paymentText(order) {
   if (order.order_type === "sample") return "—";
+  if (order.status === "cancelled" && refundOnCancel(order) > 0) {
+    return `Refunded ${rupees(refundOnCancel(order))} to wallet`;
+  }
+  if (isWalletPaid(order)) return "Paid (Wallet)";
   if (order.payment_status === "paid") {
     return order.payment_method ? `Paid (${order.payment_method})` : "Paid";
   }
+  if (isWalletHeld(order)) return "Wallet — taken when delivered";
   return "Pending";
+}
+
+// The customer's own choice (app and weekly orders), plus the short warning.
+function choiceText(order) {
+  const parts = [];
+  if (order.payment_choice && order.order_type !== "sample") {
+    parts.push(PAYMENT_CHOICE_LABEL[order.payment_choice] ?? order.payment_choice);
+  }
+  if (isWalletShort(order)) parts.push("Wallet short — collect on delivery");
+  return parts.join(" · ");
 }
 
 // A CSV, not a real .xlsx: it opens in Excel or Sheets on a double-click,
@@ -131,7 +154,7 @@ function paymentText(order) {
 function toCSV(rows, timezone) {
   const header = [
     "Order", "Placed", "Delivery date", "Customer", "Phone", "Community",
-    "Pack", "Type", "Status", "Payment", "Source", "Total (Rs)",
+    "Pack", "Type", "Status", "Payment", "Customer chose", "Source", "Total (Rs)",
   ];
   const escape = (v) => {
     const s = String(v ?? "");
@@ -152,6 +175,7 @@ function toCSV(rows, timezone) {
         o.order_type === "sample" ? "Sample" : "Sale",
         STATUS_LABEL[o.status] ?? o.status,
         paymentText(o),
+        choiceText(o),
         SOURCE_LABEL[o.source] ?? o.source,
         Number(o.total ?? 0).toFixed(2),
       ]
@@ -511,8 +535,9 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
       <p className="ad-note">
         Every order ever placed, across every delivery date — the record of
         what happened, not the tonight&apos;s-batch view. Pick a status or a
-        payment in the table and it saves straight away. To cancel an order or
-        send a WhatsApp message, use the Dashboard tab.
+        payment in the table and it saves straight away. To cancel or delete an
+        order, or send a WhatsApp message, use the Dashboard tab. Wallet
+        payments are taken automatically when an order is marked Delivered.
       </p>
 
       <div className="ad-anydate ad-daterange">
@@ -652,7 +677,10 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                     <td>
                       {/* A sample has nothing to collect, and the database
                           would refuse to mark it paid. */}
-                      {!isSale(o) || isCancelled(o) ? (
+                      {/* Wallet money moves only through the database, so a
+                          wallet-paid or wallet-held order gets no drop-down;
+                          "Paid (Wallet)" is a display value, never a pick. */}
+                      {!isSale(o) || isCancelled(o) || isWalletPaid(o) || isWalletHeld(o) ? (
                         paymentText(o)
                       ) : (
                         <select
@@ -667,15 +695,27 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                           disabled={saving !== null}
                           onChange={(e) => changePayment(o, e.target.value)}
                         >
-                          {PAYMENT_CHOICES.map((c) => (
+                          {PICKABLE_PAYMENT_CHOICES.map((c) => (
                             <option key={c.value} value={c.value}>
                               {c.label}
                             </option>
                           ))}
                         </select>
                       )}
+                      {o.payment_choice && isSale(o) && (
+                        <span className="ad-table-sub">
+                          chose {PAYMENT_CHOICE_LABEL[o.payment_choice] ?? o.payment_choice}
+                        </span>
+                      )}
+                      {isWalletShort(o) && (
+                        <span className="ad-short">Wallet short — collect on delivery</span>
+                      )}
                     </td>
-                    <td>{SOURCE_LABEL[o.source] ?? o.source}</td>
+                    <td>
+                      <span className={`ad-src src-${o.source}`}>
+                        {SOURCE_LABEL[o.source] ?? o.source}
+                      </span>
+                    </td>
                     <td className="num">{rupees(o.total)}</td>
                   </tr>
                 );
