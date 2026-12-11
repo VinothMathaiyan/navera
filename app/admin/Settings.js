@@ -101,13 +101,11 @@ export default function Settings({ settings, onSaved, onExpired }) {
 
   // Days the admin is about to take away from customers.
   //
-  // TODO(subscriptions): once weekly delivery exists, removing a day must not
-  // silently orphan the subscriptions that fall on it. The check belongs right
-  // here, before the save: look for active subscriptions on each removed
-  // weekday and make the admin move or pause them first. There are no
-  // subscriptions yet — the table is empty and the feature isn't built — so
-  // there is genuinely nothing to check today, and this is a warning rather
-  // than a block. Do not ship weekly delivery without turning it into one.
+  // Weekly plans on a removed day are handled by the database, not here: the
+  // settings_days_changed trigger (and area_days_changed, for an apartment's
+  // own days) moves stranded plans to another day and tells the team in
+  // day_requests. That replaced the old TODO(subscriptions) "block the save"
+  // plan (round 3, 2026-12-11), so this stays a warning.
   const removed = sortedDays(settings?.delivery_days).filter((d) => !days.includes(d));
 
   /* ---------------------------------------------- save */

@@ -2187,3 +2187,58 @@
 @media (min-width: 768px) {
   .ad-mo-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* ---------------- round 3 (2026-12-11): apartment days, packs ---------------- */
+
+/* The days editor opens under its community's row, full width. */
+.ad-days-edit {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ad-days-edit .ad-days { margin: 4px 0; }
+.ad-days-warn {
+  margin: 4px 0;
+  padding: 9px 11px;
+  border-radius: var(--r-s);
+  background: #fdecc8;
+  color: var(--cocoa);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+/* Not colour alone: it is a word. */
+.ad-owndays {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ad-area .ad-notice { margin-top: 6px; }
+
+.ad-kind {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--sage);
+  color: var(--green-deep);
+}
+.ad-kind.kind-ghee { background: #fdecc8; color: var(--cocoa); }
+
+.ad-pack-add {
+  margin-top: 12px;
+  padding: 14px 15px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.ad-pack-add .ad-sub { margin-top: 0; }
+.ad-pack-noweekly { align-self: end; margin: 0 0 12px; }
+.ad-pack-addbtn { margin-top: 4px; }

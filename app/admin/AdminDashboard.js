@@ -12,6 +12,8 @@ import {
 } from "./payments";
 import { unitPrice, hasSubscriberPrice } from "./pricing";
 import { findAlreadyAdded } from "./duplicates";
+import { allDeliveryDays } from "./area-days";
+import { packSize } from "./products-rules";
 import {
   canDelete,
   EDIT_LOCKED_MESSAGE,
@@ -258,11 +260,12 @@ export default function AdminDashboard() {
         // Inactive rows are read too, because the 100g sample pack is one of
         // them. They are split apart below — the sale packs a customer can
         // order stay exactly the active ones.
-        db("products?select=id,name,weight_grams,price,subscriber_price,is_active&order=sort_order"),
+        db("products?select=id,name,kind,unit,weight_grams,price,subscriber_price,is_active&order=sort_order"),
         // Active only: this feeds the manual-entry dropdown, which must match
         // what a customer can choose. The Communities screen does its own,
-        // unfiltered read.
-        db("delivery_areas?select=id,name&is_active=eq.true&order=sort_order"),
+        // unfiltered read. delivery_days rides along so the date row and the
+        // Production window include any day an apartment delivers on.
+        db("delivery_areas?select=id,name,is_active,delivery_days&is_active=eq.true&order=sort_order"),
       ]);
 
       const s = settingsRows?.[0] ?? null;
@@ -276,7 +279,7 @@ export default function AdminDashboard() {
       setAreas(areaRows ?? []);
 
       const t = todayISO(s?.timezone ?? "Asia/Kolkata");
-      const upcoming = upcomingDeliveryDates(s?.delivery_days, t);
+      const upcoming = upcomingDeliveryDates(allDeliveryDays(s?.delivery_days, areaRows), t);
       setDate((d) => d ?? upcoming[0] ?? t);
     } catch (e) {
       if (e instanceof SessionExpired) dropToLogin();
@@ -319,10 +322,18 @@ export default function AdminDashboard() {
   // shows the next six delivery days, so they need different windows.
   const [weekOrders, setWeekOrders] = useState([]);
 
+  // Every weekday anyone is delivered on: the global days plus each active
+  // apartment's own days (round 3). Walking only the global days would hide
+  // an apartment's extra day — its orders and its milk — from both screens.
+  const runDays = useMemo(
+    () => allDeliveryDays(settings?.delivery_days, areas),
+    [settings?.delivery_days, areas]
+  );
+
   const weekFrom = todayISO(settings?.timezone ?? "Asia/Kolkata");
   const weekDates = useMemo(
-    () => nextDeliveryDates(settings?.delivery_days, weekFrom, 6),
-    [settings?.delivery_days, weekFrom]
+    () => nextDeliveryDates(runDays, weekFrom, 6),
+    [runDays, weekFrom]
   );
 
   const loadWeek = useCallback(async () => {
@@ -458,7 +469,7 @@ export default function AdminDashboard() {
   }
 
   const today = todayISO(settings?.timezone ?? "Asia/Kolkata");
-  const dates = upcomingDeliveryDates(settings?.delivery_days, today);
+  const dates = upcomingDeliveryDates(runDays, today);
 
   return (
     <main className="ad">
@@ -555,7 +566,7 @@ export default function AdminDashboard() {
               360px handset comfortably. loadReference reloads products too,
               so the manual-entry form picks up a new price immediately. */}
           <Products onExpired={dropToLogin} onProductsChanged={loadReference} />
-          <Areas onExpired={dropToLogin} onAreasChanged={loadReference} />
+          <Areas settings={settings} onExpired={dropToLogin} onAreasChanged={loadReference} />
         </div>
       ) : view === "more" ? (
         <div className="ad-wrap">
@@ -939,7 +950,7 @@ function PackLabel({ p, isSubscriber }) {
   const price = unitPrice(p, isSubscriber);
   return (
     <>
-      {p.weight_grams}g · {rupees(price)}
+      {packSize(p)} · {rupees(price)}
       {isSubscriber && hasSubscriberPrice(p) && (
         <span className="sub">standard {rupees(p.price)}</span>
       )}

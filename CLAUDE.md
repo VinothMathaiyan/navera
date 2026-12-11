@@ -726,14 +726,14 @@ jobs is what made it unpredictable.
   does not read it and the WhatsApp templates no longer quote it — see the
   no-fixed-window rule. If anything ever starts rendering it to a customer,
   that is the retired promise coming back.
-- **TODO(subscriptions), deliberately left as a hook:** removing a delivery day
-  currently shows a warning only. Once weekly delivery exists it must become a
-  real check — look for active subscriptions on the removed weekday and make
-  the admin move or pause them before the save goes through. The comment sits
-  on the `removed` computation in `Settings.js`, which is where the check
-  belongs. There are no subscriptions today, so there is genuinely nothing to
-  check yet; do not ship weekly delivery without turning that warning into a
-  block.
+- **Removing a delivery day no longer needs a check here.** The old
+  TODO(subscriptions) planned to block the save while active plans sat on a
+  removed weekday. Instead, the database's `settings_days_changed` trigger
+  (and `area_days_changed` for an apartment's own days) moves stranded plans
+  to another day (`_move_stranded_plans`, `moved_reason 'day_stopped'`) and
+  flags orders already on the day (`_flag_orders_on_stopped_days`); the team
+  sees both in More → Day requests. Verified on DEV in a rolled-back
+  transaction, 2026-12-11. Moving back does **not** move a plan back.
 
 #### Forecast maths (`app/admin/forecast.js`)
 
@@ -908,6 +908,46 @@ with `source` `'app'` / `'weekly'`, a `payment_choice` (`cod` | `upi` |
   `reviews.approved` and nothing else.
 - Every WhatsApp control here is a real `<a>` in a new tab, like the order
   card's.
+
+#### Round 3 (2026-12-11): apartment days, packs, Add to Home screen
+
+- **Delivery days per apartment** (Settings → Communities → Days).
+  `delivery_areas.delivery_days` is an `int[]` (0 = Sunday); **null means
+  "use the global days"**. The database reads it as
+  `coalesce(area.delivery_days, settings.delivery_days)`, so an empty array
+  would mean no days at all. The screen therefore writes null for "use the
+  global days" and refuses an own-days set with nothing ticked. The database
+  itself accepts `{}`, so the screen is the only guard. Rules are in
+  `area-days.js`. The list says which apartments use their own days. A change
+  that removes days says, before and after saving, that weekly plans move
+  automatically and the team is told in Day requests.
+- **The admin's date row and Production window walk every delivery day**: the
+  global days plus each active apartment's own days (`allDeliveryDays`).
+  Walking only the global days would hide an apartment's extra day, and its
+  orders and milk, from both screens. With no apartment on its own days this
+  is exactly the old list.
+- **Packs carry `kind` (paneer | ghee) and `unit` (g | ml).**
+  `weight_grams` holds the size in the pack's own unit, so it is always
+  printed through `packSize`, never with a hardcoded "g". "Weekly price" is
+  `subscriber_price`, which `_plan_total` uses. **Ghee never has one**:
+  hidden in the form, and cleared if a ghee price is saved. Settings →
+  Products can now add a pack (`products-rules.js`). An active pack reaches
+  the public order info at once (verified), which the form says.
+- **Ghee and the milk forecast — not decided.** `computeForecast` turns
+  every order line's `weight_grams` into milk. A ghee line's size is
+  millilitres of ghee, so if ghee is ordered it is counted as paneer's worth
+  of milk. DEV has 11 ghee order lines. Left as it is pending a founder
+  decision, because it touches the counting rule.
+- **Add to Home screen, /admin only.**
+  `public/admin-app/manifest.webmanifest` (name "Navera Admin", id, start_url
+  and scope `/admin`, standalone, theme `#123D28` = `--green`, background
+  `#F8F6F0`) and four icons in the same folder. They are linked from
+  `app/admin/page.js` metadata only, which also sets the admin's theme colour
+  and Apple web-app tags. The customer pages carry no manifest and keep their
+  cream theme (checked in the built HTML). The icons are `public/Logo.png`
+  rendered, unaltered, centred on its own cream. The maskable one keeps the
+  mark inside the 80% safe circle. To regenerate them, render the logo on a
+  square cream page with headless Chrome — Pillow is not installed here.
 
 #### Payment tracking and samples (`app/admin/payments.js`)
 
