@@ -54,8 +54,9 @@ function DeleteButton({ what, onYes, busy }) {
   );
 }
 
-function BatchForm({ today, rates, suppliers, onSave, onClose, busy }) {
+function BatchForm({ today, rates, suppliers, batches, onSave, onClose, busy }) {
   const [f, setF] = useState({
+    tracker_batch_no: String(nextTrackerNo(batches)),
     kind: "bought", batch_date: today, for_delivery_date: "", kg: "", rate_per_kg: "",
     milk_litres: "", milk_rate: "", lemons: "", lemon_rate: "", supplier_id: "", notes: "",
     transport_cost: String(Number(rates?.transport_per_batch ?? 0)),
@@ -64,7 +65,10 @@ function BatchForm({ today, rates, suppliers, onSave, onClose, busy }) {
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const total = batchTotal(f);
   const active = (suppliers ?? []).filter((x) => x.is_active);
-  const ok = Number(f.kg) > 0 && total > 0 && f.batch_date && f.supplier_id;
+  const tno = f.tracker_batch_no.trim();
+  const tnoBad = tno !== "" && !(Number.isInteger(Number(tno)) && Number(tno) > 0);
+  const tnoTaken = tno !== "" && !tnoBad && (batches ?? []).some((b) => Number(b.tracker_batch_no) === Number(tno));
+  const ok = Number(f.kg) > 0 && total > 0 && f.batch_date && f.supplier_id && !tnoBad && !tnoTaken;
   return (
     <form
       className="ad-pnl-form"
@@ -83,6 +87,7 @@ function BatchForm({ today, rates, suppliers, onSave, onClose, busy }) {
           lemons: f.kind === "made" ? n(f.lemons) : null,
           lemon_rate: f.kind === "made" ? n(f.lemon_rate) : null,
           supplier_id: f.supplier_id,
+          tracker_batch_no: tno === "" ? null : Number(tno),
           notes: f.notes.trim() || null,
           transport_cost: Number(f.transport_cost) || 0,
           labour_cost: Number(f.labour_cost) || 0,
@@ -98,6 +103,17 @@ function BatchForm({ today, rates, suppliers, onSave, onClose, busy }) {
         </button>
       </div>
       <div className="ad-pnl-grid">
+        <div className="field">
+          <label htmlFor="b-tno">Tracker batch no. (optional)</label>
+          <input id="b-tno" type="number" inputMode="numeric" step="1" min="1" value={f.tracker_batch_no} onChange={set("tracker_batch_no")} aria-describedby="b-tno-note" />
+          <span id="b-tno-note" className={"ad-fieldnote" + (tnoBad || tnoTaken ? " is-err" : "")}>
+            {tnoTaken
+              ? `Batch ${tno} is already used.`
+              : tnoBad
+                ? "Use a whole number, or leave it empty."
+                : "The Batch No. in the Excel tracker, so the two can be matched. Leave empty if it isn't logged there."}
+          </span>
+        </div>
         <div className="field"><label htmlFor="b-date">Batch date</label><input id="b-date" type="date" value={f.batch_date} onChange={set("batch_date")} required /></div>
         <div className="field"><label htmlFor="b-for">For delivery on (optional)</label><input id="b-for" type="date" value={f.for_delivery_date} onChange={set("for_delivery_date")} /></div>
         <div className="field"><label htmlFor="b-kg">Paneer (kg)</label><input id="b-kg" type="number" inputMode="decimal" step="0.001" min="0" value={f.kg} onChange={set("kg")} required /></div>
@@ -177,6 +193,11 @@ function ExpenseForm({ today, onSave, onClose, busy }) {
 }
 
 const RATE_KEYS = ["label_per_pack", "pouch_per_pack", "transport_per_batch", "labour_per_batch"];
+
+// Next free Excel tracker batch number: one past the highest used.
+function nextTrackerNo(batches) {
+  return Math.max(0, ...(batches ?? []).map((b) => Number(b.tracker_batch_no) || 0)) + 1;
+}
 
 export default function Pnl({ orders, today, onExpired }) {
   const months = useMemo(() => recentMonths(today, 6), [today]);
@@ -383,6 +404,7 @@ export default function Pnl({ orders, today, onExpired }) {
           today={today}
           rates={rates}
           suppliers={suppliers}
+          batches={batches}
           busy={busy}
           onClose={() => setForm(null)}
           onSave={async (row) => {

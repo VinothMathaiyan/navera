@@ -1097,6 +1097,15 @@ purpose; only cost goes here.
   worked-out total and saves it as `total_cost` (there is no rate column — the
   row shows total and ₹/kg). Made batches show the total and ₹/kg from milk and
   lemons as they are typed.
+- **Batch No. links the admin to the Excel production tracker** (founder,
+  2026-12-12). The Add batch form has an optional "Tracker batch no.",
+  pre-filled with one past the highest used; a unique partial index
+  (`batches_tracker_no_uniq`) and a positive check back it up, and the form
+  refuses a number already used. **Cost lives only in the admin**: the
+  tracker was simplified the same day (milk/lemon rate and cost, cost/kg, the
+  Packaging and 200g Pack Cost sheets removed) and keeps the research —
+  milk litres, lemons, lactometer, pH, yield, texture. Yield there now skips
+  rows with no milk (bought-in paneer).
 - **Pouches are a per-pack rate, not an expense** (so they are not counted
   twice). The Packaging expense category is for boxes, ice, etc.
 - **Wastage** = kg bought − kg packed (sales + samples), only when positive.

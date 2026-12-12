@@ -2437,3 +2437,5 @@
   font-size: 15px;
 }
 .ad-pnl-total b { font-size: 17px; }
+.ad-pnl-form .ad-fieldnote { display: block; }
+.ad-fieldnote.is-err { color: var(--danger); font-weight: 600; }
