@@ -1,0 +1,457 @@
+"use client";
+
+// Profit & loss view (2026-12-12). Lives under All Orders as a third switch
+// (Orders | Customers | P&L) so the four main tabs still fit a phone.
+// The maths is in ./pnl.js; this file only loads, shows and records.
+//
+// Batches, expenses and cost_rates are admin-only tables (RLS is_admin(), no
+// anon grant). Writes use return=representation and check the rows came back.
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { db, SessionExpired } from "../../lib/admin";
+import { EXPENSE_CATEGORIES, batchDay, batchTotal, computePnl, monthRange, recentMonths } from "./pnl";
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthLabel = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const day = (iso) => {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MON[m - 1]}`;
+};
+const rupees = (n) => (n == null ? "—" : (n < 0 ? "−₹" : "₹") + Math.round(Math.abs(n)).toLocaleString("en-IN"));
+// Per-pack rates keep their paise (₹2.50 is not ₹3).
+const rate = (n) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const kgText = (n) => `${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })} kg`;
+const pct = (x) => (x == null ? "—" : `${x < 0 ? "−" : ""}${Math.abs(Math.round(x * 100))}%`);
+
+function Line({ label, sub, value, strong, minus }) {
+  return (
+    <div className={"ad-pnl-line" + (strong ? " is-strong" : "")}>
+      <div>
+        <div className="ad-pnl-l">{label}</div>
+        {sub && <div className="ad-pnl-sub">{sub}</div>}
+      </div>
+      <div className="ad-pnl-v">{minus && value > 0 ? "− " : ""}{rupees(value)}</div>
+    </div>
+  );
+}
+
+function DeleteButton({ what, onYes, busy }) {
+  const [sure, setSure] = useState(false);
+  if (!sure) {
+    return (
+      <button type="button" className="ad-editlink" onClick={() => setSure(true)} aria-label={`Delete ${what}`}>
+        Delete
+      </button>
+    );
+  }
+  return (
+    <span className="ad-pnl-sure">
+      Delete {what}?{" "}
+      <button type="button" className="ad-step is-danger" disabled={busy} onClick={onYes}>Yes, delete</button>{" "}
+      <button type="button" className="ad-step" onClick={() => setSure(false)}>Keep</button>
+    </span>
+  );
+}
+
+function BatchForm({ today, onSave, onClose, busy }) {
+  const [f, setF] = useState({
+    kind: "bought", batch_date: today, for_delivery_date: "", kg: "", total_cost: "",
+    milk_litres: "", milk_rate: "", lemons: "", lemon_rate: "", supplier: "", notes: "",
+  });
+  const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  const total = batchTotal(f);
+  const ok = Number(f.kg) > 0 && total > 0 && f.batch_date;
+  return (
+    <form
+      className="ad-pnl-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ok) return;
+        const n = (v) => (v === "" ? null : Number(v));
+        onSave({
+          kind: f.kind,
+          batch_date: f.batch_date,
+          for_delivery_date: f.for_delivery_date || null,
+          kg: Number(f.kg),
+          total_cost: Math.round(total * 100) / 100,
+          milk_litres: f.kind === "made" ? n(f.milk_litres) : null,
+          milk_rate: f.kind === "made" ? n(f.milk_rate) : null,
+          lemons: f.kind === "made" ? n(f.lemons) : null,
+          lemon_rate: f.kind === "made" ? n(f.lemon_rate) : null,
+          supplier: f.supplier.trim() || null,
+          notes: f.notes.trim() || null,
+        });
+      }}
+    >
+      <div className="ad-filters" role="group" aria-label="How the paneer was made">
+        <button type="button" className="ad-filter" aria-pressed={f.kind === "bought"} onClick={() => setF((s) => ({ ...s, kind: "bought" }))}>
+          Bought ready-made
+        </button>
+        <button type="button" className="ad-filter" aria-pressed={f.kind === "made"} onClick={() => setF((s) => ({ ...s, kind: "made" }))}>
+          Made ourselves
+        </button>
+      </div>
+      <div className="ad-pnl-grid">
+        <div className="field"><label htmlFor="b-date">Batch date</label><input id="b-date" type="date" value={f.batch_date} onChange={set("batch_date")} required /></div>
+        <div className="field"><label htmlFor="b-for">For delivery on (optional)</label><input id="b-for" type="date" value={f.for_delivery_date} onChange={set("for_delivery_date")} /></div>
+        <div className="field"><label htmlFor="b-kg">Paneer (kg)</label><input id="b-kg" type="number" inputMode="decimal" step="0.001" min="0" value={f.kg} onChange={set("kg")} required /></div>
+        {f.kind === "bought" ? (
+          <div className="field"><label htmlFor="b-tot">Total paid (₹)</label><input id="b-tot" type="number" inputMode="decimal" step="0.01" min="0" value={f.total_cost} onChange={set("total_cost")} required /></div>
+        ) : (
+          <>
+            <div className="field"><label htmlFor="b-ml">Milk (litres)</label><input id="b-ml" type="number" inputMode="decimal" step="0.1" min="0" value={f.milk_litres} onChange={set("milk_litres")} /></div>
+            <div className="field"><label htmlFor="b-mr">Milk rate (₹/L)</label><input id="b-mr" type="number" inputMode="decimal" step="0.01" min="0" value={f.milk_rate} onChange={set("milk_rate")} /></div>
+            <div className="field"><label htmlFor="b-ln">Lemons</label><input id="b-ln" type="number" inputMode="numeric" step="1" min="0" value={f.lemons} onChange={set("lemons")} /></div>
+            <div className="field"><label htmlFor="b-lr">Lemon rate (₹ each)</label><input id="b-lr" type="number" inputMode="decimal" step="0.01" min="0" value={f.lemon_rate} onChange={set("lemon_rate")} /></div>
+          </>
+        )}
+        <div className="field"><label htmlFor="b-sup">Supplier (optional)</label><input id="b-sup" value={f.supplier} onChange={set("supplier")} /></div>
+        <div className="field"><label htmlFor="b-note">Note (optional)</label><input id="b-note" value={f.notes} onChange={set("notes")} /></div>
+      </div>
+      <p className="ad-note">
+        {total > 0 && Number(f.kg) > 0
+          ? `Total ${rupees(total)} · ${rupees(total / Number(f.kg))} per kg`
+          : "Fill in the kg and the cost to see the total and the cost per kg."}
+      </p>
+      <div className="ad-confirm-actions">
+        <button type="submit" className="cta" disabled={!ok || busy}>{busy ? "Saving…" : "Save batch"}</button>
+        <button type="button" className="ad-step" onClick={onClose}>Close</button>
+      </div>
+    </form>
+  );
+}
+
+function ExpenseForm({ today, onSave, onClose, busy }) {
+  const [f, setF] = useState({ expense_date: today, category: "transport", amount: "", note: "" });
+  const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  const ok = Number(f.amount) > 0 && f.expense_date;
+  return (
+    <form
+      className="ad-pnl-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) onSave({ expense_date: f.expense_date, category: f.category, amount: Number(f.amount), note: f.note.trim() || null });
+      }}
+    >
+      <div className="ad-filters" role="group" aria-label="Kind of expense">
+        {EXPENSE_CATEGORIES.map((c) => (
+          <button key={c.key} type="button" className="ad-filter" aria-pressed={f.category === c.key} onClick={() => setF((s) => ({ ...s, category: c.key }))}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <div className="ad-pnl-grid">
+        <div className="field"><label htmlFor="e-date">Date</label><input id="e-date" type="date" value={f.expense_date} onChange={set("expense_date")} required /></div>
+        <div className="field"><label htmlFor="e-amt">Amount (₹)</label><input id="e-amt" type="number" inputMode="decimal" step="0.01" min="0" value={f.amount} onChange={set("amount")} required /></div>
+        <div className="field ad-pnl-wide"><label htmlFor="e-note">Note (optional)</label><input id="e-note" value={f.note} onChange={set("note")} placeholder="e.g. Trip to Chennai, Sat delivery" /></div>
+      </div>
+      <div className="ad-confirm-actions">
+        <button type="submit" className="cta" disabled={!ok || busy}>{busy ? "Saving…" : "Save expense"}</button>
+        <button type="button" className="ad-step" onClick={onClose}>Close</button>
+      </div>
+    </form>
+  );
+}
+
+export default function Pnl({ orders, today, onExpired }) {
+  const months = useMemo(() => recentMonths(today, 6), [today]);
+  const [ym, setYm] = useState(months[0]);
+  const [batches, setBatches] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [rates, setRates] = useState(null);
+  const [rateDraft, setRateDraft] = useState({ label_per_pack: "", pouch_per_pack: "" });
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [form, setForm] = useState(null); // "batch" | "expense" | null
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [b, e, r] = await Promise.all([
+        db("batches?select=*&order=batch_date.desc,created_at.desc"),
+        db("expenses?select=*&order=expense_date.desc,created_at.desc"),
+        db("cost_rates?select=*&limit=1"),
+      ]);
+      setBatches(b ?? []);
+      setExpenses(e ?? []);
+      const rr = r?.[0] ?? { label_per_pack: 0, pouch_per_pack: 0 };
+      setRates(rr);
+      setRateDraft({ label_per_pack: String(Number(rr.label_per_pack)), pouch_per_pack: String(Number(rr.pouch_per_pack)) });
+    } catch (err) {
+      if (err instanceof SessionExpired) onExpired();
+      else setMsg({ ok: false, text: err.message });
+    } finally {
+      setLoading(false);
+    }
+  }, [onExpired]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function write(path, opts, okText) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const rows = await db(path, { ...opts, prefer: "return=representation" });
+      if (!rows || rows.length === 0) throw new Error("Nothing was saved. Please try again.");
+      await load();
+      setMsg({ ok: true, text: okText });
+      return true;
+    } catch (err) {
+      if (err instanceof SessionExpired) onExpired();
+      else setMsg({ ok: false, text: err.message });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const { from, to } = monthRange(ym);
+  const p = useMemo(
+    () => computePnl({ orders, batches, expenses, rates, from, to }),
+    [orders, batches, expenses, rates, from, to]
+  );
+  const trend = useMemo(
+    () => months.map((m) => ({ m, ...computePnl({ orders, batches, expenses, rates, ...monthRange(m) }) })),
+    [months, orders, batches, expenses, rates]
+  );
+  const monthBatches = batches.filter((b) => batchDay(b) >= from && batchDay(b) <= to);
+  const monthExpenses = expenses.filter((e) => e.expense_date >= from && e.expense_date <= to);
+  const catLabel = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.key, c.label]));
+  const rateDirty =
+    rates &&
+    (Number(rateDraft.label_per_pack) !== Number(rates.label_per_pack) ||
+      Number(rateDraft.pouch_per_pack) !== Number(rates.pouch_per_pack));
+
+  return (
+    <section className="ad-section ad-pnl">
+      <div className="ad-orders-head">
+        <h2 className="ad-h">Profit &amp; loss</h2>
+        <button type="button" className="ad-refresh" onClick={load} disabled={loading || busy}>
+          {loading ? "Loading…" : "Refresh"}
+        </button>
+      </div>
+
+      <div className="ad-datequick-row" role="group" aria-label="Month">
+        {months.map((m) => (
+          <button key={m} type="button" className="ad-filter" aria-pressed={ym === m} onClick={() => setYm(m)}>
+            {monthLabel(m)}
+          </button>
+        ))}
+      </div>
+
+      {msg && <div className={msg.ok ? "ad-ok" : "ad-err"}>{msg.text}</div>}
+
+      {/* Warnings first: a profit figure with a missing cost reads too high. */}
+      {p.kgPacked > 0 && p.batches === 0 && (
+        <div className="ad-err" role="alert">
+          No paneer batches recorded for {monthLabel(ym)}, but {kgText(p.kgPacked)} was packed. Add the batches
+          below, or the profit will read too high.
+        </div>
+      )}
+      {p.batches > 0 && p.missingKg > 0 && (
+        <div className="ad-pnl-warn" role="alert">
+          {kgText(p.kgPacked)} was packed but only {kgText(p.kgBought)} of batches are recorded. A batch of about{" "}
+          {kgText(p.missingKg)} may be missing.
+        </div>
+      )}
+
+      <div className="ad-money ad-pnl-card">
+        <Line
+          label="Sales billed"
+          sub={`${p.saleOrders} orders · ${kgText(p.kgSold)} sold · ${rupees(p.collected)} collected, ${rupees(p.outstanding)} still to collect`}
+          value={p.billed}
+          strong
+        />
+        <div className="ad-pnl-h">Costs</div>
+        <Line
+          label="Paneer"
+          sub={p.batches ? `${p.batches} batch${p.batches === 1 ? "" : "es"} · ${kgText(p.kgBought)} · ${rupees(p.costPerKg)} per kg` : "no batches recorded"}
+          value={p.paneerCost}
+          minus
+        />
+        <Line label="Labels" sub={`${p.packs} packs × ${rate(rates?.label_per_pack ?? 0)}`} value={p.labelCost} minus />
+        <Line
+          label="Pouches"
+          sub={Number(rates?.pouch_per_pack ?? 0) > 0 ? `${p.packs} packs × ${rate(rates.pouch_per_pack)}` : "pouch cost per pack not set yet (below)"}
+          value={p.pouchCost}
+          minus
+        />
+        {EXPENSE_CATEGORIES.map((c) => (
+          <Line key={c.key} label={c.label} value={p.expenses[c.key]} minus />
+        ))}
+        <Line label="Total costs" value={p.totalCosts} strong />
+        <div className={"ad-pnl-profit" + (p.profit < 0 ? " is-loss" : "")}>
+          <div>
+            <div className="ad-pnl-l">{p.profit < 0 ? "Loss" : "Profit"}</div>
+            <div className="ad-pnl-sub">
+              {pct(p.marginPct)} of sales{p.profitPerKgSold != null && ` · ${rupees(p.profitPerKgSold)} per kg sold`}
+            </div>
+          </div>
+          <div className="ad-pnl-big">{rupees(p.profit)}</div>
+        </div>
+        <div className="ad-pnl-notes">
+          <div>
+            <b>Wastage:</b>{" "}
+            {p.batches === 0
+              ? "needs the month's batches."
+              : p.wastageKg > 0
+                ? `paid for ${kgText(p.kgBought)}, packed ${kgText(p.kgPacked)} → ${kgText(p.wastageKg)} not packed (about ${rupees(p.wastageValue)}).`
+                : p.missingKg > 0
+                  ? "can't be worked out until the missing batch is added."
+                  : `none — everything paid for was packed (${kgText(p.kgPacked)}).`}
+          </div>
+          {p.kgSample > 0 && (
+            <div>
+              <b>Samples:</b> {kgText(p.kgSample)} given free
+              {p.sampleCostAtCost != null && `, about ${rupees(p.sampleCostAtCost)} at cost`}. Already inside the paneer
+              cost above, not subtracted twice.
+            </div>
+          )}
+          <div>
+            Sales and packs count orders delivered in {monthLabel(ym)}. A batch counts in the month of the delivery it
+            was made for (or its batch date if that is blank).
+          </div>
+        </div>
+      </div>
+
+      <h3 className="ad-h ad-pnl-sec">Last six months</h3>
+      <div className="ad-tablewrap">
+        <table className="ad-table ad-pnl-trend">
+          <thead>
+            <tr><th scope="col">Month</th><th scope="col" className="num">Sales</th><th scope="col" className="num">Costs</th><th scope="col" className="num">Profit</th><th scope="col" className="num">Margin</th></tr>
+          </thead>
+          <tbody>
+            {trend.map((t) => (
+              <tr key={t.m} className={t.m === ym ? "is-chosen" : ""}>
+                <th scope="row">{monthLabel(t.m)}{t.kgPacked > 0 && t.batches === 0 && " *"}</th>
+                <td className="num">{rupees(t.billed)}</td>
+                <td className="num">{rupees(t.totalCosts)}</td>
+                <td className="num">{rupees(t.profit)}</td>
+                <td className="num">{pct(t.marginPct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {trend.some((t) => t.kgPacked > 0 && t.batches === 0) && (
+        <p className="ad-note">* No paneer batches recorded for that month, so its profit reads too high.</p>
+      )}
+
+      <div className="ad-orders-head ad-pnl-sec">
+        <h3 className="ad-h">Paneer batches · {monthLabel(ym)}</h3>
+        {form !== "batch" && (
+          <button type="button" className="ad-refresh" onClick={() => setForm("batch")}>+ Add batch</button>
+        )}
+      </div>
+      {form === "batch" && (
+        <BatchForm
+          today={today}
+          busy={busy}
+          onClose={() => setForm(null)}
+          onSave={async (row) => {
+            if (await write("batches?select=id", { method: "POST", body: row }, "Batch saved.")) setForm(null);
+          }}
+        />
+      )}
+      {monthBatches.length === 0 ? (
+        <p className="ad-pl-quiet">No batches for this month yet.</p>
+      ) : (
+        <ul className="ad-dl-list">
+          {monthBatches.map((b) => (
+            <li key={b.id} className="ad-pnl-row">
+              <div>
+                <div className="ad-dl-name">
+                  <strong>{day(b.batch_date)}</strong> · {b.kind === "bought" ? "Bought ready-made" : "Made ourselves"}
+                  {b.tracker_batch_no && <span className="ad-pl-tag">Batch {b.tracker_batch_no}</span>}
+                </div>
+                <div className="ad-dl-meta">
+                  {kgText(Number(b.kg))} · {rupees(Number(b.total_cost))} · {rupees(Number(b.total_cost) / Number(b.kg))}/kg
+                  {b.for_delivery_date && ` · for ${day(b.for_delivery_date)}`}
+                  {b.kind === "made" && b.milk_litres && ` · ${Number(b.milk_litres)} L milk, ${b.lemons ?? "?"} lemons`}
+                  {b.supplier && ` · ${b.supplier}`}
+                </div>
+              </div>
+              <DeleteButton
+                what="this batch"
+                busy={busy}
+                onYes={() => write(`batches?id=eq.${b.id}&select=id`, { method: "DELETE" }, "Batch deleted.")}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="ad-orders-head ad-pnl-sec">
+        <h3 className="ad-h">Expenses · {monthLabel(ym)}</h3>
+        {form !== "expense" && (
+          <button type="button" className="ad-refresh" onClick={() => setForm("expense")}>+ Add expense</button>
+        )}
+      </div>
+      {form === "expense" && (
+        <ExpenseForm
+          today={today}
+          busy={busy}
+          onClose={() => setForm(null)}
+          onSave={async (row) => {
+            if (await write("expenses?select=id", { method: "POST", body: row }, "Expense saved.")) setForm(null);
+          }}
+        />
+      )}
+      {monthExpenses.length === 0 ? (
+        <p className="ad-pl-quiet">No expenses recorded for this month yet.</p>
+      ) : (
+        <ul className="ad-dl-list">
+          {monthExpenses.map((e) => (
+            <li key={e.id} className="ad-pnl-row">
+              <div>
+                <div className="ad-dl-name">
+                  <strong>{day(e.expense_date)}</strong> · {catLabel[e.category] ?? e.category} · {rupees(Number(e.amount))}
+                </div>
+                {e.note && <div className="ad-dl-meta">{e.note}</div>}
+              </div>
+              <DeleteButton
+                what="this expense"
+                busy={busy}
+                onYes={() => write(`expenses?id=eq.${e.id}&select=id`, { method: "DELETE" }, "Expense deleted.")}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h3 className="ad-h ad-pnl-sec">Cost per pack</h3>
+      <p className="ad-note">
+        Charged on every pack sent out, samples included. Record pouches here as a cost per pack; use the
+        &quot;Packaging&quot; expense only for things bought separately, like boxes or ice, so nothing is counted twice.
+      </p>
+      <form
+        className="ad-pnl-grid"
+        onSubmit={(e) => {
+          e.preventDefault();
+          write(
+            "cost_rates?id=eq.true&select=id",
+            {
+              method: "PATCH",
+              body: {
+                label_per_pack: Number(rateDraft.label_per_pack) || 0,
+                pouch_per_pack: Number(rateDraft.pouch_per_pack) || 0,
+                updated_at: new Date().toISOString(),
+              },
+            },
+            "Cost per pack saved."
+          );
+        }}
+      >
+        <div className="field"><label htmlFor="r-label">Label (₹ per pack)</label><input id="r-label" type="number" inputMode="decimal" step="0.01" min="0" value={rateDraft.label_per_pack} onChange={(e) => setRateDraft((s) => ({ ...s, label_per_pack: e.target.value }))} /></div>
+        <div className="field"><label htmlFor="r-pouch">Pouch (₹ per pack)</label><input id="r-pouch" type="number" inputMode="decimal" step="0.01" min="0" value={rateDraft.pouch_per_pack} onChange={(e) => setRateDraft((s) => ({ ...s, pouch_per_pack: e.target.value }))} /></div>
+        <div className="ad-pnl-wide">
+          <button type="submit" className="cta" disabled={!rateDirty || busy}>Save cost per pack</button>
+        </div>
+      </form>
+    </section>
+  );
+}

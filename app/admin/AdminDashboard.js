@@ -20,6 +20,7 @@ import Production from "./Production";
 import AllOrders from "./AllOrders";
 import Deliver from "./Deliver";
 import Plan from "./Plan";
+import Pnl from "./Pnl";
 import Customers from "./Customers";
 import {
   nextDeliveryDates,
@@ -586,8 +587,18 @@ export default function AdminDashboard() {
             >
               Customers
             </button>
+            <button
+              type="button"
+              className="ad-filter"
+              aria-pressed={allMode === "pnl"}
+              onClick={() => setAllMode("pnl")}
+            >
+              P&amp;L
+            </button>
           </div>
-          {allMode === "customers" ? (
+          {allMode === "pnl" ? (
+            <Pnl orders={allOrders} today={today} onExpired={dropToLogin} />
+          ) : allMode === "customers" ? (
             <Customers
               orders={allOrders}
               settings={settings}

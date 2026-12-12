@@ -1054,6 +1054,34 @@ regulars who have gone quiet.
   Each row: Call link and a **WhatsApp nudge** (plain `wa.me` anchor, nothing
   written; text in `nudgeText`, no day or time promised).
 
+#### P&L (`app/admin/Pnl.js`, `pnl.js`) — added 2026-12-12
+
+Founder request: monthly profit and loss inside the admin. It is the third
+switch on All Orders (Orders | Customers | P&L). The production science
+(lactometer, pH, yield experiments) stays in the founder's Excel tracker on
+purpose; only cost goes here.
+
+- **Three admin-only tables**: `batches` (kind `bought` = vendor made it, only
+  kg + total price; `made` = we made it, milk L × rate + lemons × rate),
+  `expenses` (category transport / wages / packaging / other) and `cost_rates`
+  (single row, `label_per_pack`, `pouch_per_pack`). RLS on, `is_admin()`
+  policies, **nothing granted to anon or public** (verified). Cost data is
+  deliberately not in `settings`, which anon can read.
+- **A batch counts in the month of `for_delivery_date`**, falling back to
+  `batch_date`. Paneer made on 30 Nov for a 1 Dec round is December's cost.
+- **Sales side** = sale orders (not cancelled) by `delivery_date`, billed
+  whether paid or not; collected and outstanding shown beside it. Samples are
+  free, so they add packs and kg packed but no revenue, and are not subtracted
+  a second time: their paneer is already in the batch cost.
+- **Pouches are a per-pack rate, not an expense** (so they are not counted
+  twice). The Packaging expense category is for boxes, ice, etc.
+- **Wastage** = kg bought − kg packed (sales + samples), only when positive.
+  When packed > bought the screen says a batch is probably missing instead.
+- 24 batches were imported from the Excel tracker on 2026-12-12 (17 made, 7
+  bought from "Other", ₹36,568 in all), note "Imported from the Excel
+  production tracker", `tracker_batch_no` set. No transport or wage amounts
+  were given, so none were entered.
+
 #### All Orders column sorting — added 2026-11-30
 
 Every heading sorts its column; a second tap reverses it. The logic is in
