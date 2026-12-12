@@ -1,0 +1,403 @@
+"use client";
+
+// Plan (2026-12-12, founder request): Dashboard and Production merged into one
+// screen for everything BEFORE the round — taking orders in, and knowing what
+// to buy and make. Delivery status and payment are not changed here any more;
+// that is the Deliver tab's job (and All Orders for corrections).
+//
+// What it reuses rather than re-implements, so the rules cannot drift:
+//   - the milk / lemon / pack figures: buildProductionSummary → computeForecast
+//     (still-to-make = confirmed only, so milk is never bought twice);
+//   - Start batch: the same bulk PATCH confirmed → preparing as Production,
+//     with the same undo;
+//   - Add order: the existing ManualEntry form (phone-first, "Already added"
+//     warning), rendered by the parent;
+//   - Edit: the existing EditOrder form, rendered by the parent;
+//   - Cancel: the same delete, with the same two-step wording as the old card.
+
+import { useMemo, useState } from "react";
+import { db, SessionExpired } from "../../lib/admin";
+import { buildProductionSummary, STATUS_LABEL } from "./production-summary";
+import { OTHER_BLOCK, areaOf, blockOf, packText } from "./deliver-round";
+
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dt = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const short = (iso) => `${DOW[dt(iso).getDay()]} ${dt(iso).getDate()} ${MON[dt(iso).getMonth()]}`;
+const long = (iso) => `${DOW_LONG[dt(iso).getDay()]} ${dt(iso).getDate()} ${MON[dt(iso).getMonth()]}`;
+function addDays(iso, n) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN");
+const kg = (n) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const sizes = (bySize) =>
+  [...(bySize ?? [])].sort((a, b) => b[0] - a[0]).map(([g, n]) => `${g}g × ${n}`).join(", ");
+
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+function payText(o) {
+  if (o.order_type === "sample") return "Sample";
+  if (o.payment_status === "paid") return o.payment_method === "cash" ? "Paid (Cash)" : "Paid (UPI)";
+  return "Unpaid";
+}
+
+// One day's orders in the same community → block → flat order as Deliver, so
+// the two lists read the same way.
+function groupDay(list) {
+  const byArea = new Map();
+  for (const o of list) {
+    const a = areaOf(o);
+    if (!byArea.has(a)) byArea.set(a, []);
+    byArea.get(a).push(o);
+  }
+  return [...byArea.entries()]
+    .sort((a, b) => (a[0] === "" ? 1 : b[0] === "" ? -1 : a[0].localeCompare(b[0])))
+    .map(([area, orders]) => ({
+      area,
+      orders: orders.sort((x, y) => {
+        const bx = blockOf(x.customer?.flat), by = blockOf(y.customer?.flat);
+        if (bx !== by) return bx === OTHER_BLOCK ? 1 : by === OTHER_BLOCK ? -1 : bx.localeCompare(by);
+        return collator.compare(x.customer?.flat ?? "", y.customer?.flat ?? "") ||
+          collator.compare(x.customer?.name ?? "", y.customer?.name ?? "");
+      }),
+    }));
+}
+
+function OrderLine({ order, showDate, busy, onEdit, onCancel }) {
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const c = order.customer ?? {};
+  const cancelled = order.status === "cancelled";
+  return (
+    <li className="ad-pl-row">
+      <div className="ad-pl-who">
+        <div className="ad-dl-name">
+          <strong>{c.flat || "—"}</strong> · {c.name ?? "—"}
+        </div>
+        <div className="ad-dl-meta">
+          {showDate && <>{short(order.delivery_date)} · </>}
+          {packText(order.items) || "no packs"}
+          {order.order_type !== "sample" && <> · {rupees(order.total ?? 0)}</>}
+        </div>
+        <div className="ad-pl-tags">
+          <span className={"ad-pl-tag" + (order.status === "delivered" ? " is-done" : "")}>
+            {STATUS_LABEL[order.status] ?? order.status}
+          </span>
+          <span className={"ad-pl-tag" + (payText(order) === "Unpaid" ? " is-owe" : "")}>
+            {payText(order)}
+          </span>
+          {showDate && areaOf(order) && <span className="ad-pl-tag">{areaOf(order)}</span>}
+        </div>
+      </div>
+      {!cancelled && (
+        <button
+          type="button"
+          className="ad-pl-more"
+          aria-expanded={menu}
+          aria-label={`More for ${order.reference}`}
+          onClick={() => {
+            setMenu((m) => !m);
+            setConfirm(false);
+          }}
+        >
+          ⋯
+        </button>
+      )}
+      {menu && !confirm && (
+        <div className="ad-pl-menu">
+          <button type="button" className="ad-dl-btn" disabled={busy} onClick={() => { setMenu(false); onEdit(order); }}>
+            Edit order
+          </button>
+          <button type="button" className="ad-dl-btn is-danger" disabled={busy} onClick={() => setConfirm(true)}>
+            Cancel order
+          </button>
+        </div>
+      )}
+      {menu && confirm && (
+        <div className="ad-confirm ad-pl-menu" role="alert">
+          <span>
+            Cancel {order.reference}? This deletes the order for good — it can&apos;t be
+            restored. It also stops counting toward the milk and paneer for that day.
+          </span>
+          <div className="ad-confirm-actions">
+            <button type="button" className="ad-step is-danger" disabled={busy} onClick={() => onCancel(order)}>
+              {busy ? "Deleting…" : "Yes, cancel and delete"}
+            </button>
+            <button type="button" className="ad-step" onClick={() => { setConfirm(false); setMenu(false); }}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export default function Plan({
+  settings,
+  today,
+  weekDates,
+  weekOrders,
+  date,
+  onDate,
+  dayOrders,
+  allOrders,
+  entryOpen,
+  onAdd,
+  entry,
+  onEdit,
+  onChanged,
+  onExpired,
+  onOldView,
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [lastBulk, setLastBulk] = useState(null);
+  const [query, setQuery] = useState("");
+
+  const { rows } = useMemo(
+    () => buildProductionSummary(weekOrders, settings, weekDates),
+    [weekOrders, settings, weekDates]
+  );
+
+  async function run(fn) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await onChanged();
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Same write as the Production tab's Start: every still-confirmed order for
+  // that delivery date → preparing. The ids that actually moved are kept so
+  // Undo puts back exactly those and nothing else.
+  function startBatch(d) {
+    run(async () => {
+      const changed = await db(`orders?delivery_date=eq.${d}&status=eq.confirmed`, {
+        method: "PATCH",
+        body: { status: "preparing" },
+        prefer: "return=representation",
+      });
+      const ids = (changed ?? []).map((o) => o.id);
+      setLastBulk(ids.length ? { date: d, ids } : null);
+    });
+  }
+  function undoBulk() {
+    const b = lastBulk;
+    if (!b) return;
+    setLastBulk(null);
+    run(async () => {
+      await db(`orders?id=in.(${b.ids.map((i) => `"${i}"`).join(",")})`, {
+        method: "PATCH",
+        body: { status: "confirmed" },
+        prefer: "return=minimal",
+      });
+    });
+  }
+
+  // Same delete as the old order card, checked the same way: a DELETE that
+  // matches nothing answers like one that worked, so the returned id is read.
+  function cancelOrder(order) {
+    run(async () => {
+      const gone = await db(`orders?id=eq.${order.id}&select=id`, {
+        method: "DELETE",
+        prefer: "return=representation",
+      });
+      if (!gone || gone.length === 0) {
+        throw new Error("Nothing was deleted — this order may already be gone. Tap Refresh.");
+      }
+    });
+  }
+
+  const groups = useMemo(() => groupDay(dayOrders ?? []), [dayOrders]);
+
+  // Search: name, phone, flat or order number, across orders from a week ago
+  // onwards, so "change my order" messages can be found without knowing the day.
+  const q = query.trim().toLowerCase();
+  const results = useMemo(() => {
+    if (!q) return [];
+    const from = addDays(today, -7);
+    return (allOrders ?? [])
+      .filter((o) => o.delivery_date >= from && o.status !== "cancelled")
+      .filter((o) => {
+        const c = o.customer ?? {};
+        return [c.name, c.phone, c.flat, o.reference].some((v) => (v ?? "").toLowerCase().includes(q));
+      })
+      .sort((a, b) => b.delivery_date.localeCompare(a.delivery_date))
+      .slice(0, 30);
+  }, [q, allOrders, today]);
+
+  const inWeek = weekDates.includes(date);
+
+  return (
+    <section className="ad-section ad-pl">
+      {entryOpen ? (
+        entry
+      ) : (
+        <button type="button" className="ad-add ad-pl-add" onClick={onAdd}>
+          + Add WhatsApp order
+        </button>
+      )}
+
+      {error && <div className="ad-err">{error}</div>}
+
+      <h2 className="ad-h ad-pl-h">Milk to buy, paneer to make</h2>
+      <div className="ad-pl-days">
+        {rows.map((r, i) => {
+          // Empty future days fold into one line below, so a phone reaches the
+          // order list without scrolling past cards that say nothing. The next
+          // delivery day always gets its card, even when empty.
+          if (i > 0 && r.orders === 0) return null;
+          const started = r.toMake === 0 && r.done > 0;
+          return (
+            <div
+              key={r.date}
+              className={"ad-pl-day" + (i === 0 ? " is-next" : "") + (date === r.date ? " is-chosen" : "")}
+            >
+              <button type="button" className="ad-pl-day-pick" onClick={() => onDate(r.date)} aria-pressed={date === r.date}>
+                <span className="ad-pl-day-t">
+                  {i === 0 && <span className="ad-pl-next">Next</span>}
+                  {r.date === today ? `Today, ${short(r.date)}` : long(r.date)}
+                </span>
+                <span className="ad-pl-day-n">
+                  {r.orders} order{r.orders === 1 ? "" : "s"} · {r.customers} customer{r.customers === 1 ? "" : "s"}
+                </span>
+              </button>
+
+              {r.orders === 0 ? (
+                <p className="ad-pl-quiet">No orders yet.</p>
+              ) : started ? (
+                <p className="ad-pl-quiet">
+                  Batch started · milk already bought for {r.done} order{r.done === 1 ? "" : "s"}.
+                </p>
+              ) : (
+                <>
+                  <div className="ad-pl-buy">
+                    <span><strong>{r.milk}</strong> L milk</span>
+                    <span><strong>{r.lemons}</strong> lemon{r.lemons === 1 ? "" : "s"}</span>
+                    <span><strong>{kg(r.kg)}</strong> kg paneer</span>
+                  </div>
+                  <div className="ad-pl-packs">{sizes(r.bySize)}</div>
+                  {r.done > 0 && (
+                    <div className="ad-pl-quiet">{r.done} already started, not counted above.</div>
+                  )}
+                </>
+              )}
+
+              {r.notStarted > 0 && (
+                <button type="button" className="ad-dl-btn is-main ad-pl-start" disabled={busy} onClick={() => startBatch(r.date)}>
+                  Start batch ({r.notStarted})
+                </button>
+              )}
+              {lastBulk?.date === r.date && (
+                <div className="ad-pl-undo">
+                  Started {lastBulk.ids.length} order{lastBulk.ids.length === 1 ? "" : "s"}.{" "}
+                  <button type="button" className="ad-mini" disabled={busy} onClick={undoBulk}>
+                    Undo
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {rows.some((r, i) => i > 0 && r.orders === 0) && (
+        <p className="ad-pl-quiet ad-pl-empties">
+          No orders yet for{" "}
+          {rows.filter((r, i) => i > 0 && r.orders === 0).map((r) => short(r.date)).join(", ")}.
+        </p>
+      )}
+      <p className="ad-note">
+        Milk and lemons count only orders not yet started, so a batch is never bought
+        twice. Start batch marks that day&apos;s orders as being made.
+      </p>
+
+      <div className="ad-orders-head ad-pl-ordhead">
+        <h2 className="ad-h">Orders</h2>
+        <button type="button" className="ad-refresh" onClick={onChanged} disabled={busy}>
+          Refresh
+        </button>
+      </div>
+
+      <div className="field ad-pl-search">
+        <label htmlFor="pl-search">Find an order</label>
+        <input
+          id="pl-search"
+          type="search"
+          value={query}
+          placeholder="Name, phone, flat or NAV number"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      {q ? (
+        <>
+          <p className="ad-note">
+            {results.length === 0
+              ? "No orders match, from the last 7 days onward."
+              : `${results.length} match${results.length === 1 ? "" : "es"}, from the last 7 days onward.`}
+          </p>
+          <ul className="ad-dl-list">
+            {results.map((o) => (
+              <OrderLine key={o.id} order={o} showDate busy={busy} onEdit={onEdit} onCancel={cancelOrder} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <div className="ad-pl-forday">
+            <span>
+              For <strong>{date ? long(date) : "—"}</strong> · {(dayOrders ?? []).length} order
+              {(dayOrders ?? []).length === 1 ? "" : "s"}
+            </span>
+            <label className="ad-pl-other">
+              <span className="ad-pl-other-l">Other day</span>
+              <input
+                type="date"
+                value={inWeek ? "" : date ?? ""}
+                aria-label="Another date"
+                onChange={(e) => e.target.value && onDate(e.target.value)}
+              />
+            </label>
+          </div>
+          {(dayOrders ?? []).length === 0 && <div className="ad-empty">No orders for this day yet.</div>}
+          {groups.map((g) => (
+            <div key={g.area} className="ad-dl-comm">
+              <h3 className="ad-dl-comm-h">
+                <span>{g.area || "No community"}</span>
+                <span className="ad-dl-comm-n">{g.orders.length}</span>
+              </h3>
+              <ul className="ad-dl-list">
+                {g.orders.map((o) => (
+                  <OrderLine key={o.id} order={o} busy={busy} onEdit={onEdit} onCancel={cancelOrder} />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </>
+      )}
+
+      <p className="ad-pl-old">
+        Older screens, kept for now:{" "}
+        <button type="button" className="ad-editlink" onClick={() => onOldView("dashboard")}>
+          Old dashboard
+        </button>{" "}
+        ·{" "}
+        <button type="button" className="ad-editlink" onClick={() => onOldView("production")}>
+          Old production table
+        </button>
+      </p>
+    </section>
+  );
+}

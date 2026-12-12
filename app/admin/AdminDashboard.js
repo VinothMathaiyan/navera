@@ -19,6 +19,7 @@ import Areas from "./Areas";
 import Production from "./Production";
 import AllOrders from "./AllOrders";
 import Deliver from "./Deliver";
+import Plan from "./Plan";
 import Customers from "./Customers";
 import {
   nextDeliveryDates,
@@ -182,7 +183,7 @@ export default function AdminDashboard() {
   const [error, setError] = useState(null);
   const [entryOpen, setEntryOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
-  const [view, setView] = useState("dashboard");
+  const [view, setView] = useState("plan");
   // Inside the All Orders tab: the order list, or the customers built from it.
   // A switch rather than a fifth tab — four already barely fit a 360px handset.
   const [allMode, setAllMode] = useState("orders");
@@ -392,6 +393,24 @@ export default function AdminDashboard() {
     };
   }, [orders, unpaidOnly, areaFilter]);
 
+  // EditOrder needs ORDER_SELECT's shape (item product_ids, the subscriber
+  // flag). Plan's search lists come from the all-orders read, which lacks
+  // them, so the row is fetched fresh by id before the form opens.
+  const openEdit = useCallback(
+    async (order) => {
+      setError(null);
+      try {
+        const rows = await db(`orders?select=${ORDER_SELECT}&id=eq.${order.id}`);
+        if (rows?.[0]) setEditingOrder(rows[0]);
+        else setError(`${order.reference} could not be found. It may have been deleted.`);
+      } catch (e) {
+        if (e instanceof SessionExpired) dropToLogin();
+        else setError(e.message);
+      }
+    },
+    [dropToLogin]
+  );
+
   /* ------------------------------------------------ render */
 
   if (!booted) {
@@ -433,21 +452,16 @@ export default function AdminDashboard() {
         >
           Deliver
         </button>
+        {/* Plan replaced the Dashboard and Production tabs (2026-12-12). The
+            old screens still open from links at the bottom of Plan, and keep
+            the Plan tab lit while they do. */}
         <button
           type="button"
           className="ad-tab"
-          aria-pressed={view === "dashboard"}
-          onClick={() => setView("dashboard")}
+          aria-pressed={view === "plan" || view === "dashboard" || view === "production"}
+          onClick={() => setView("plan")}
         >
-          Dashboard
-        </button>
-        <button
-          type="button"
-          className="ad-tab"
-          aria-pressed={view === "production"}
-          onClick={() => setView("production")}
-        >
-          Production
+          Plan
         </button>
         <button
           type="button"
@@ -489,6 +503,9 @@ export default function AdminDashboard() {
         </div>
       ) : view === "production" ? (
         <div className="ad-wrap">
+          <button type="button" className="ad-editlink" onClick={() => setView("plan")}>
+            ← Back to Plan
+          </button>
           {error && <div className="ad-err">{error}</div>}
           <Production
             orders={weekOrders}
@@ -497,6 +514,44 @@ export default function AdminDashboard() {
             today={today}
             onChanged={reloadAll}
             onExpired={dropToLogin}
+          />
+        </div>
+      ) : view === "plan" ? (
+        <div className="ad-wrap is-narrow">
+          {error && <div className="ad-err">{error}</div>}
+          <Plan
+            settings={settings}
+            today={today}
+            weekDates={weekDates}
+            weekOrders={weekOrders}
+            date={date}
+            onDate={setDate}
+            dayOrders={orders}
+            allOrders={allOrders}
+            entryOpen={entryOpen}
+            onAdd={() => setEntryOpen(true)}
+            entry={
+              entryOpen && (
+                <ManualEntry
+                  settings={settings}
+                  products={products}
+                  sampleProduct={sampleProduct}
+                  areas={areas}
+                  dates={dates}
+                  defaultDate={date}
+                  onClose={() => setEntryOpen(false)}
+                  onCreated={async (created) => {
+                    if (created.delivery_date !== date) setDate(created.delivery_date);
+                    await reloadAll();
+                  }}
+                  onExpired={dropToLogin}
+                />
+              )
+            }
+            onEdit={openEdit}
+            onChanged={reloadAll}
+            onExpired={dropToLogin}
+            onOldView={setView}
           />
         </div>
       ) : view === "deliver" ? (
@@ -551,6 +606,9 @@ export default function AdminDashboard() {
         </div>
       ) : (
       <div className="ad-wrap">
+        <button type="button" className="ad-editlink" onClick={() => setView("plan")}>
+          ← Back to Plan
+        </button>
         {/* delivery date */}
         <section className="ad-section">
           <h2 className="ad-h">Delivery date</h2>

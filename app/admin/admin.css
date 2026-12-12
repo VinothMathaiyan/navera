@@ -2199,3 +2199,118 @@
 .ad-dl-scan-id { margin-top: 8px; font-size: 15px; text-align: center; line-height: 1.5; overflow-wrap: anywhere; }
 .ad-dl-scan-paid { margin-top: 14px; }
 .ad-dl-scan-close { width: 100%; margin-top: 10px; }
+
+/* ---------------- Plan tab (2026-12-12) ----------------
+   Dashboard + Production merged. Reuses the Deliver row look (.ad-dl-*) so the
+   two lists read the same way. */
+.ad-pl-add { width: 100%; margin-top: 4px; }
+.ad-pl-h { margin-top: 22px; }
+
+.ad-pl-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 768px) {
+  .ad-pl-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ad-pl-day.is-next { grid-column: 1 / -1; }
+}
+.ad-pl-day {
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  padding: 12px 14px;
+}
+.ad-pl-day.is-next { border-color: var(--green-soft); }
+.ad-pl-day.is-chosen { box-shadow: inset 0 0 0 2px var(--green); }
+.ad-pl-day-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+.ad-pl-day-t { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--green); }
+.ad-pl-next {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+.ad-pl-day-n { font-size: 13.5px; color: var(--muted); }
+.ad-pl-buy { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 15px; color: var(--ink); }
+.ad-pl-buy strong { font-family: var(--font-display); font-size: 24px; color: var(--green-deep); }
+.ad-pl-day:not(.is-next) .ad-pl-buy strong { font-size: 19px; }
+.ad-pl-packs { margin-top: 2px; font-size: 14px; color: var(--green-soft); font-weight: 600; }
+.ad-pl-quiet { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+.ad-pl-start { width: 100%; margin-top: 10px; }
+.ad-pl-undo { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13.5px; color: var(--green-soft); }
+
+.ad-pl-ordhead { margin-top: 24px; }
+.ad-pl-search { margin: 6px 0 10px; }
+.ad-pl-search input { width: 100%; }
+.ad-pl-forday {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 14.5px;
+}
+.ad-pl-empties { margin-top: 10px; }
+.ad-pl-other { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.ad-pl-other input {
+  min-height: 44px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 6px 8px;
+  font-size: 14px;
+}
+
+.ad-pl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  align-items: start;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 10px 12px;
+}
+.ad-pl-row + .ad-pl-row { margin-top: 8px; }
+.ad-pl-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.ad-pl-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: var(--green-deep);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ad-pl-tag.is-done { background: var(--green); color: #fff; }
+.ad-pl-tag.is-owe { background: #F6E3DE; color: var(--danger); }
+.ad-pl-more {
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  font-size: 20px;
+  line-height: 1;
+  color: var(--green);
+  cursor: pointer;
+}
+.ad-pl-menu { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.ad-pl-menu.ad-confirm { display: block; margin: 0; }
+.ad-dl-btn.is-danger { border-color: var(--danger); color: var(--danger); }
+.ad-pl-old { margin-top: 26px; font-size: 13px; color: var(--muted); }

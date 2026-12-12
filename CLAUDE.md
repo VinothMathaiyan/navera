@@ -993,6 +993,35 @@ until the founder has used Deliver on a real round.
 - Tabs on a phone: one row, `nowrap`, scrolls sideways if needed (five no
   longer fit at 360px without wrapping "All Orders").
 
+#### Plan tab (`app/admin/Plan.js`) — added 2026-12-12
+
+Founder decision: the Dashboard and Production tabs are merged into **Plan**,
+the screen for everything before the round. Tabs are now **Deliver · Plan ·
+All Orders · Settings** (four fit a 360px phone again), and Plan opens first.
+The old Dashboard and Production screens still open from links at the bottom
+of Plan (with "← Back to Plan"), until the team is happy to remove them.
+
+- **+ Add WhatsApp order** at the top: the existing `ManualEntry` (phone-first
+  auto-fill, name/apartment search, "Already added" warning), unchanged. Three
+  people enter orders (Vinoth, Nalini, Rajasekar), not only Gowri.
+- **Day cards** from `buildProductionSummary` — so the milk rule is untouched
+  (still-to-make = confirmed only): milk, lemons, kg, packs by size, and
+  **Start batch** (same bulk confirmed → preparing PATCH as Production, same
+  undo of exactly the ids that moved). After Start the card says "Batch started
+  · milk already bought for N orders" instead of a bare 0. The next delivery
+  day always has a card; later days with no orders fold into one line.
+- **Orders** for the chosen day (tap a day card, or "Other day"), grouped
+  community → block → flat like Deliver. Each row shows status and payment as
+  tags only; **status and payment are not changed here** (Deliver / All
+  Orders). "⋯" holds Edit (the existing `EditOrder`, opened via `openEdit`,
+  which re-reads the row with `ORDER_SELECT` because search rows come from the
+  all-orders read) and Cancel (the same delete and two-step wording as the old
+  card).
+- **Find an order**: name, phone, flat or NAV number across orders from 7
+  days ago onward, for "change my order" messages.
+- The WhatsApp message menu is not on Plan (never used); it survives only on
+  the old Dashboard card.
+
 #### All Orders column sorting — added 2026-11-30
 
 Every heading sorts its column; a second tap reverses it. The logic is in
