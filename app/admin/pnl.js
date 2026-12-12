@@ -9,7 +9,10 @@
 //   collected     = the paid part of that; outstanding = the rest
 //   paneer cost   = batches whose delivery date (or batch date) is in the period
 //   per-pack cost = every pack sent out (sales AND samples) × (label + pouch)
-//   expenses      = by category, by expense date
+//   per-batch     = each batch's own transport_cost + labour_cost (filled in
+//                   from cost_rates when the batch is added, editable per batch;
+//                   per batch, not per month — founder, 2026-12-12)
+//   expenses      = by category, by expense date (anything extra)
 //   profit        = billed − all costs
 //
 // Samples are NOT subtracted again: the paneer they used is already inside the
@@ -21,7 +24,7 @@
 
 export const EXPENSE_CATEGORIES = [
   { key: "transport", label: "Transport" },
-  { key: "wages", label: "Helper / delivery wages" },
+  { key: "wages", label: "Labour" },
   { key: "packaging", label: "Packaging (boxes, ice, other)" },
   { key: "other", label: "Other" },
 ];
@@ -70,12 +73,18 @@ export function computePnl({ orders, batches, expenses, rates, from, to }) {
   const paneerCost = bIn.reduce((t, b) => t + num(b.total_cost), 0);
   const costPerKg = kgBought > 0 ? paneerCost / kgBought : null;
 
+  const batchTransport = bIn.reduce((t, b) => t + num(b.transport_cost), 0);
+  const batchLabour = bIn.reduce((t, b) => t + num(b.labour_cost), 0);
+
   const labelCost = packs * num(rates?.label_per_pack);
   const pouchCost = packs * num(rates?.pouch_per_pack);
 
   const eIn = (expenses ?? []).filter((e) => inRange(e.expense_date, from, to));
   const byCat = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.key, 0]));
   for (const e of eIn) byCat[e.category] = (byCat[e.category] ?? 0) + num(e.amount);
+  const extraExpenses = { ...byCat };
+  byCat.transport += batchTransport;
+  byCat.wages += batchLabour;
 
   const totalCosts = paneerCost + labelCost + pouchCost + Object.values(byCat).reduce((a, b) => a + b, 0);
   const profit = billed - totalCosts;
@@ -90,7 +99,7 @@ export function computePnl({ orders, batches, expenses, rates, from, to }) {
     packs, kgSold: round3(kgSold), kgSample: round3(kgSample), kgPacked: round3(kgPacked),
     batches: bIn.length, kgBought: round3(kgBought), paneerCost, costPerKg,
     labelCost, pouchCost,
-    expenses: byCat,
+    expenses: byCat, extraExpenses, batchTransport, batchLabour,
     totalCosts, profit,
     marginPct: billed > 0 ? profit / billed : null,
     profitPerKgSold: kgSold > 0 ? profit / kgSold : null,

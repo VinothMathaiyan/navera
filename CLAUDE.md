@@ -1073,6 +1073,15 @@ purpose; only cost goes here.
   whether paid or not; collected and outstanding shown beside it. Samples are
   free, so they add packs and kg packed but no revenue, and are not subtracted
   a second time: their paneer is already in the batch cost.
+- **Transport and labour are per batch, stored on the batch** (`batches.transport_cost`,
+  `labour_cost`; founder, 2026-12-12: "for each batch, not monthly"). A new
+  batch is pre-filled from `cost_rates.transport_per_batch` (₹335: ₹300
+  Viluppuram → Chennai → home + 10 km local delivery × ₹3.5) and
+  `labour_per_batch` (₹500), editable per batch. Stored rather than computed
+  from a count because early made-ourselves batches ran several on one day (one
+  trip). The 9 bought batches (3 Oct – 11 Dec) were backfilled at 335 / 500; the
+  17 made batches (Jul–Sep) were left at 0 pending the founder. The Transport /
+  Labour lines = per-batch sum + any extra expenses in that category.
 - **Pouches are a per-pack rate, not an expense** (so they are not counted
   twice). The Packaging expense category is for boxes, ice, etc.
 - **Wastage** = kg bought − kg packed (sales + samples), only when positive.

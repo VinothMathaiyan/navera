@@ -54,10 +54,12 @@ function DeleteButton({ what, onYes, busy }) {
   );
 }
 
-function BatchForm({ today, onSave, onClose, busy }) {
+function BatchForm({ today, rates, onSave, onClose, busy }) {
   const [f, setF] = useState({
     kind: "bought", batch_date: today, for_delivery_date: "", kg: "", total_cost: "",
     milk_litres: "", milk_rate: "", lemons: "", lemon_rate: "", supplier: "", notes: "",
+    transport_cost: String(Number(rates?.transport_per_batch ?? 0)),
+    labour_cost: String(Number(rates?.labour_per_batch ?? 0)),
   });
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const total = batchTotal(f);
@@ -81,6 +83,8 @@ function BatchForm({ today, onSave, onClose, busy }) {
           lemon_rate: f.kind === "made" ? n(f.lemon_rate) : null,
           supplier: f.supplier.trim() || null,
           notes: f.notes.trim() || null,
+          transport_cost: Number(f.transport_cost) || 0,
+          labour_cost: Number(f.labour_cost) || 0,
         });
       }}
     >
@@ -106,6 +110,8 @@ function BatchForm({ today, onSave, onClose, busy }) {
             <div className="field"><label htmlFor="b-lr">Lemon rate (₹ each)</label><input id="b-lr" type="number" inputMode="decimal" step="0.01" min="0" value={f.lemon_rate} onChange={set("lemon_rate")} /></div>
           </>
         )}
+        <div className="field"><label htmlFor="b-tr">Transport for this batch (₹)</label><input id="b-tr" type="number" inputMode="decimal" step="0.01" min="0" value={f.transport_cost} onChange={set("transport_cost")} /></div>
+        <div className="field"><label htmlFor="b-lab">Labour for this batch (₹)</label><input id="b-lab" type="number" inputMode="decimal" step="0.01" min="0" value={f.labour_cost} onChange={set("labour_cost")} /></div>
         <div className="field"><label htmlFor="b-sup">Supplier (optional)</label><input id="b-sup" value={f.supplier} onChange={set("supplier")} /></div>
         <div className="field"><label htmlFor="b-note">Note (optional)</label><input id="b-note" value={f.notes} onChange={set("notes")} /></div>
       </div>
@@ -154,13 +160,15 @@ function ExpenseForm({ today, onSave, onClose, busy }) {
   );
 }
 
+const RATE_KEYS = ["label_per_pack", "pouch_per_pack", "transport_per_batch", "labour_per_batch"];
+
 export default function Pnl({ orders, today, onExpired }) {
   const months = useMemo(() => recentMonths(today, 6), [today]);
   const [ym, setYm] = useState(months[0]);
   const [batches, setBatches] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [rates, setRates] = useState(null);
-  const [rateDraft, setRateDraft] = useState({ label_per_pack: "", pouch_per_pack: "" });
+  const [rateDraft, setRateDraft] = useState({ label_per_pack: "", pouch_per_pack: "", transport_per_batch: "", labour_per_batch: "" });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -176,9 +184,9 @@ export default function Pnl({ orders, today, onExpired }) {
       ]);
       setBatches(b ?? []);
       setExpenses(e ?? []);
-      const rr = r?.[0] ?? { label_per_pack: 0, pouch_per_pack: 0 };
+      const rr = r?.[0] ?? { label_per_pack: 0, pouch_per_pack: 0, transport_per_batch: 0, labour_per_batch: 0 };
       setRates(rr);
-      setRateDraft({ label_per_pack: String(Number(rr.label_per_pack)), pouch_per_pack: String(Number(rr.pouch_per_pack)) });
+      setRateDraft(Object.fromEntries(RATE_KEYS.map((k) => [k, String(Number(rr[k] ?? 0))])));
     } catch (err) {
       if (err instanceof SessionExpired) onExpired();
       else setMsg({ ok: false, text: err.message });
@@ -223,8 +231,7 @@ export default function Pnl({ orders, today, onExpired }) {
   const catLabel = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.key, c.label]));
   const rateDirty =
     rates &&
-    (Number(rateDraft.label_per_pack) !== Number(rates.label_per_pack) ||
-      Number(rateDraft.pouch_per_pack) !== Number(rates.pouch_per_pack));
+    RATE_KEYS.some((k) => Number(rateDraft[k]) !== Number(rates[k] ?? 0));
 
   return (
     <section className="ad-section ad-pnl">
@@ -280,9 +287,14 @@ export default function Pnl({ orders, today, onExpired }) {
           value={p.pouchCost}
           minus
         />
-        {EXPENSE_CATEGORIES.map((c) => (
-          <Line key={c.key} label={c.label} value={p.expenses[c.key]} minus />
-        ))}
+        {EXPENSE_CATEGORIES.map((c) => {
+          const perBatch = c.key === "transport" ? p.batchTransport : c.key === "wages" ? p.batchLabour : 0;
+          const extra = p.extraExpenses[c.key];
+          const parts = [];
+          if (perBatch > 0) parts.push(`${rupees(perBatch)} across ${p.batches} batch${p.batches === 1 ? "" : "es"}`);
+          if (perBatch > 0 && extra > 0) parts.push(`${rupees(extra)} extra`);
+          return <Line key={c.key} label={c.label} sub={parts.join(" + ") || undefined} value={p.expenses[c.key]} minus />;
+        })}
         <Line label="Total costs" value={p.totalCosts} strong />
         <div className={"ad-pnl-profit" + (p.profit < 0 ? " is-loss" : "")}>
           <div>
@@ -350,6 +362,7 @@ export default function Pnl({ orders, today, onExpired }) {
       {form === "batch" && (
         <BatchForm
           today={today}
+          rates={rates}
           busy={busy}
           onClose={() => setForm(null)}
           onSave={async (row) => {
@@ -374,6 +387,11 @@ export default function Pnl({ orders, today, onExpired }) {
                   {b.kind === "made" && b.milk_litres && ` · ${Number(b.milk_litres)} L milk, ${b.lemons ?? "?"} lemons`}
                   {b.supplier && ` · ${b.supplier}`}
                 </div>
+                {(Number(b.transport_cost) > 0 || Number(b.labour_cost) > 0) && (
+                  <div className="ad-dl-meta">
+                    Transport {rupees(Number(b.transport_cost))} · Labour {rupees(Number(b.labour_cost))}
+                  </div>
+                )}
               </div>
               <DeleteButton
                 what="this batch"
@@ -423,10 +441,11 @@ export default function Pnl({ orders, today, onExpired }) {
         </ul>
       )}
 
-      <h3 className="ad-h ad-pnl-sec">Cost per pack</h3>
+      <h3 className="ad-h ad-pnl-sec">Standard costs</h3>
       <p className="ad-note">
-        Charged on every pack sent out, samples included. Record pouches here as a cost per pack; use the
-        &quot;Packaging&quot; expense only for things bought separately, like boxes or ice, so nothing is counted twice.
+        Label and pouch are charged on every pack sent out, samples included; use the &quot;Packaging&quot; expense
+        only for things bought separately, like boxes or ice. Transport and labour per batch are filled in on each
+        new batch (you can change them there); changing them here does not alter batches already saved.
       </p>
       <form
         className="ad-pnl-grid"
@@ -437,19 +456,20 @@ export default function Pnl({ orders, today, onExpired }) {
             {
               method: "PATCH",
               body: {
-                label_per_pack: Number(rateDraft.label_per_pack) || 0,
-                pouch_per_pack: Number(rateDraft.pouch_per_pack) || 0,
+                ...Object.fromEntries(RATE_KEYS.map((k) => [k, Number(rateDraft[k]) || 0])),
                 updated_at: new Date().toISOString(),
               },
             },
-            "Cost per pack saved."
+            "Standard costs saved."
           );
         }}
       >
         <div className="field"><label htmlFor="r-label">Label (₹ per pack)</label><input id="r-label" type="number" inputMode="decimal" step="0.01" min="0" value={rateDraft.label_per_pack} onChange={(e) => setRateDraft((s) => ({ ...s, label_per_pack: e.target.value }))} /></div>
         <div className="field"><label htmlFor="r-pouch">Pouch (₹ per pack)</label><input id="r-pouch" type="number" inputMode="decimal" step="0.01" min="0" value={rateDraft.pouch_per_pack} onChange={(e) => setRateDraft((s) => ({ ...s, pouch_per_pack: e.target.value }))} /></div>
+        <div className="field"><label htmlFor="r-tr">Transport (₹ per batch)</label><input id="r-tr" type="number" inputMode="decimal" step="0.01" min="0" value={rateDraft.transport_per_batch} onChange={(e) => setRateDraft((s) => ({ ...s, transport_per_batch: e.target.value }))} /></div>
+        <div className="field"><label htmlFor="r-lab">Labour (₹ per batch)</label><input id="r-lab" type="number" inputMode="decimal" step="0.01" min="0" value={rateDraft.labour_per_batch} onChange={(e) => setRateDraft((s) => ({ ...s, labour_per_batch: e.target.value }))} /></div>
         <div className="ad-pnl-wide">
-          <button type="submit" className="cta" disabled={!rateDirty || busy}>Save cost per pack</button>
+          <button type="submit" className="cta" disabled={!rateDirty || busy}>Save standard costs</button>
         </div>
       </form>
     </section>
