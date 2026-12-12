@@ -54,16 +54,17 @@ function DeleteButton({ what, onYes, busy }) {
   );
 }
 
-function BatchForm({ today, rates, onSave, onClose, busy }) {
+function BatchForm({ today, rates, suppliers, onSave, onClose, busy }) {
   const [f, setF] = useState({
-    kind: "bought", batch_date: today, for_delivery_date: "", kg: "", total_cost: "",
-    milk_litres: "", milk_rate: "", lemons: "", lemon_rate: "", supplier: "", notes: "",
+    kind: "bought", batch_date: today, for_delivery_date: "", kg: "", rate_per_kg: "",
+    milk_litres: "", milk_rate: "", lemons: "", lemon_rate: "", supplier_id: "", notes: "",
     transport_cost: String(Number(rates?.transport_per_batch ?? 0)),
     labour_cost: String(Number(rates?.labour_per_batch ?? 0)),
   });
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const total = batchTotal(f);
-  const ok = Number(f.kg) > 0 && total > 0 && f.batch_date;
+  const active = (suppliers ?? []).filter((x) => x.is_active);
+  const ok = Number(f.kg) > 0 && total > 0 && f.batch_date && f.supplier_id;
   return (
     <form
       className="ad-pnl-form"
@@ -81,7 +82,7 @@ function BatchForm({ today, rates, onSave, onClose, busy }) {
           milk_rate: f.kind === "made" ? n(f.milk_rate) : null,
           lemons: f.kind === "made" ? n(f.lemons) : null,
           lemon_rate: f.kind === "made" ? n(f.lemon_rate) : null,
-          supplier: f.supplier.trim() || null,
+          supplier_id: f.supplier_id,
           notes: f.notes.trim() || null,
           transport_cost: Number(f.transport_cost) || 0,
           labour_cost: Number(f.labour_cost) || 0,
@@ -101,7 +102,7 @@ function BatchForm({ today, rates, onSave, onClose, busy }) {
         <div className="field"><label htmlFor="b-for">For delivery on (optional)</label><input id="b-for" type="date" value={f.for_delivery_date} onChange={set("for_delivery_date")} /></div>
         <div className="field"><label htmlFor="b-kg">Paneer (kg)</label><input id="b-kg" type="number" inputMode="decimal" step="0.001" min="0" value={f.kg} onChange={set("kg")} required /></div>
         {f.kind === "bought" ? (
-          <div className="field"><label htmlFor="b-tot">Total paid (₹)</label><input id="b-tot" type="number" inputMode="decimal" step="0.01" min="0" value={f.total_cost} onChange={set("total_cost")} required /></div>
+          <div className="field"><label htmlFor="b-rate">Rate (₹ per kg)</label><input id="b-rate" type="number" inputMode="decimal" step="0.01" min="0" value={f.rate_per_kg} onChange={set("rate_per_kg")} required /></div>
         ) : (
           <>
             <div className="field"><label htmlFor="b-ml">Milk (litres)</label><input id="b-ml" type="number" inputMode="decimal" step="0.1" min="0" value={f.milk_litres} onChange={set("milk_litres")} /></div>
@@ -112,13 +113,28 @@ function BatchForm({ today, rates, onSave, onClose, busy }) {
         )}
         <div className="field"><label htmlFor="b-tr">Transport for this batch (₹)</label><input id="b-tr" type="number" inputMode="decimal" step="0.01" min="0" value={f.transport_cost} onChange={set("transport_cost")} /></div>
         <div className="field"><label htmlFor="b-lab">Labour for this batch (₹)</label><input id="b-lab" type="number" inputMode="decimal" step="0.01" min="0" value={f.labour_cost} onChange={set("labour_cost")} /></div>
-        <div className="field"><label htmlFor="b-sup">Supplier (optional)</label><input id="b-sup" value={f.supplier} onChange={set("supplier")} /></div>
+        <div className="field">
+          <label htmlFor="b-sup">Supplier</label>
+          <select id="b-sup" value={f.supplier_id} onChange={set("supplier_id")} required>
+            <option value="">Choose a supplier</option>
+            {active.map((x) => (
+              <option key={x.id} value={x.id}>{x.name}</option>
+            ))}
+          </select>
+        </div>
         <div className="field"><label htmlFor="b-note">Note (optional)</label><input id="b-note" value={f.notes} onChange={set("notes")} /></div>
       </div>
-      <p className="ad-note">
+      {active.length === 0 && (
+        <p className="ad-err" role="alert">No suppliers yet. Add one under Settings → Suppliers first.</p>
+      )}
+      <p className="ad-pnl-total" aria-live="polite">
         {total > 0 && Number(f.kg) > 0
-          ? `Total ${rupees(total)} · ${rupees(total / Number(f.kg))} per kg`
-          : "Fill in the kg and the cost to see the total and the cost per kg."}
+          ? f.kind === "bought"
+            ? <>Total <b>{rupees(total)}</b> ({kgText(Number(f.kg))} × {rate(Number(f.rate_per_kg))})</>
+            : <>Total <b>{rupees(total)}</b> · {rupees(total / Number(f.kg))} per kg</>
+          : f.kind === "bought"
+            ? "Enter the kg and the rate per kg, and the total is worked out for you."
+            : "Enter the kg, milk and lemons, and the total and cost per kg are worked out for you."}
       </p>
       <div className="ad-confirm-actions">
         <button type="submit" className="cta" disabled={!ok || busy}>{busy ? "Saving…" : "Save batch"}</button>
@@ -168,6 +184,7 @@ export default function Pnl({ orders, today, onExpired }) {
   const [batches, setBatches] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [rates, setRates] = useState(null);
+  const [suppliers, setSuppliers] = useState([]);
   const [rateDraft, setRateDraft] = useState({ label_per_pack: "", pouch_per_pack: "", transport_per_batch: "", labour_per_batch: "" });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -177,11 +194,13 @@ export default function Pnl({ orders, today, onExpired }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [b, e, r] = await Promise.all([
-        db("batches?select=*&order=batch_date.desc,created_at.desc"),
+      const [b, e, r, sp] = await Promise.all([
+        db("batches?select=*,supplier_ref:suppliers(name)&order=batch_date.desc,created_at.desc"),
         db("expenses?select=*&order=expense_date.desc,created_at.desc"),
         db("cost_rates?select=*&limit=1"),
+        db("suppliers?select=id,name,is_active&order=sort_order,name"),
       ]);
+      setSuppliers(sp ?? []);
       setBatches(b ?? []);
       setExpenses(e ?? []);
       const rr = r?.[0] ?? { label_per_pack: 0, pouch_per_pack: 0, transport_per_batch: 0, labour_per_batch: 0 };
@@ -363,6 +382,7 @@ export default function Pnl({ orders, today, onExpired }) {
         <BatchForm
           today={today}
           rates={rates}
+          suppliers={suppliers}
           busy={busy}
           onClose={() => setForm(null)}
           onSave={async (row) => {
@@ -385,7 +405,7 @@ export default function Pnl({ orders, today, onExpired }) {
                   {kgText(Number(b.kg))} · {rupees(Number(b.total_cost))} · {rupees(Number(b.total_cost) / Number(b.kg))}/kg
                   {b.for_delivery_date && ` · for ${day(b.for_delivery_date)}`}
                   {b.kind === "made" && b.milk_litres && ` · ${Number(b.milk_litres)} L milk, ${b.lemons ?? "?"} lemons`}
-                  {b.supplier && ` · ${b.supplier}`}
+                  {(b.supplier_ref?.name || b.supplier) && ` · ${b.supplier_ref?.name || b.supplier}`}
                 </div>
                 {(Number(b.transport_cost) > 0 || Number(b.labour_cost) > 0) && (
                   <div className="ad-dl-meta">

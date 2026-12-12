@@ -1082,6 +1082,19 @@ purpose; only cost goes here.
   trip). The 9 bought batches (3 Oct – 11 Dec) were backfilled at 335 / 500; the
   17 made batches (Jul–Sep) were left at 0 pending the founder. The Transport /
   Labour lines = per-batch sum + any extra expenses in that category.
+- **Supplier is required and picked, never typed** (founder, 2026-12-12).
+  `suppliers` table (name unique case-insensitively, `is_active`, sort_order;
+  RLS `is_admin()`, no anon grant, **no DELETE grant even to authenticated** —
+  turn off, never delete, same as Communities). Managed under Settings →
+  Suppliers (`app/admin/Suppliers.js`, cloned from `Areas.js`).
+  `batches.supplier_id` is NOT NULL with an `on delete restrict` FK, so a rename
+  shows on every past batch. Backfill: the 9 bought batches → "Other", the 17
+  made batches → "Own milk source" (both placeholder names for the founder to
+  rename). The old free-text `batches.supplier` column is no longer written.
+- **Bought batches are entered as kg × rate per kg**; the form shows the
+  worked-out total and saves it as `total_cost` (there is no rate column — the
+  row shows total and ₹/kg). Made batches show the total and ₹/kg from milk and
+  lemons as they are typed.
 - **Pouches are a per-pack rate, not an expense** (so they are not counted
   twice). The Packaging expense category is for boxes, ice, etc.
 - **Wastage** = kg bought − kg packed (sales + samples), only when positive.

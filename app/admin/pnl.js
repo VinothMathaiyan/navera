@@ -111,7 +111,9 @@ export function computePnl({ orders, batches, expenses, rates, from, to }) {
 }
 
 // A batch's total: bought → what was paid; made → milk + lemons.
-export function batchTotal({ kind, total_cost, milk_litres, milk_rate, lemons, lemon_rate }) {
-  if (kind === "bought") return num(total_cost);
+// A bought batch entered from the form carries rate_per_kg (kg × rate);
+// saved rows carry total_cost.
+export function batchTotal({ kind, kg, rate_per_kg, total_cost, milk_litres, milk_rate, lemons, lemon_rate }) {
+  if (kind === "bought") return rate_per_kg != null && rate_per_kg !== "" ? num(kg) * num(rate_per_kg) : num(total_cost);
   return num(milk_litres) * num(milk_rate) + num(lemons) * num(lemon_rate);
 }

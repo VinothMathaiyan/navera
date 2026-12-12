@@ -2426,3 +2426,14 @@
   color: var(--green-deep);
   font-size: 14px;
 }
+
+/* P&L batch form: the worked-out total, read before Save. */
+.ad-pnl-total {
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--cream-2, #EFEBDD);
+  color: var(--ink, #1F2A1F);
+  font-size: 15px;
+}
+.ad-pnl-total b { font-size: 17px; }

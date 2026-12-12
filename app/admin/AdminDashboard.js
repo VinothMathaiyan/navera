@@ -16,6 +16,7 @@ import { packLine } from "../format";
 import Settings from "./Settings";
 import Products from "./Products";
 import Areas from "./Areas";
+import Suppliers from "./Suppliers";
 import Production from "./Production";
 import AllOrders from "./AllOrders";
 import Deliver from "./Deliver";
@@ -502,6 +503,7 @@ export default function AdminDashboard() {
               so the manual-entry form picks up a new price immediately. */}
           <Products onExpired={dropToLogin} onProductsChanged={loadReference} />
           <Areas onExpired={dropToLogin} onAreasChanged={loadReference} />
+          <Suppliers onExpired={dropToLogin} />
         </div>
       ) : view === "production" ? (
         <div className="ad-wrap">
