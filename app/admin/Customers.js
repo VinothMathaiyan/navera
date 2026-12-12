@@ -28,6 +28,7 @@ import {
   summarize,
   topByPaidPacks,
 } from "./customers-stats";
+import { DEFAULT_GAP, REORDER_GAPS, dueToReorder, nudgeText } from "./reorder";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -205,6 +206,73 @@ function SortTh({ col, sort, onSort, rowSpan }) {
 
 /* ------------------------------------------------ the view */
 
+const phoneText = (p) => (/^\d{10}$/.test(p ?? "") ? `${p.slice(0, 5)} ${p.slice(5)}` : p ?? "");
+
+/* Due to reorder: regulars who have gone quiet, with a Call link and a
+   WhatsApp nudge each — the analysis turned into a list to act on. Uses every
+   customer, not the filters below, so it never silently shrinks. */
+function DueToReorder({ rows, today }) {
+  const [gap, setGap] = useState(DEFAULT_GAP);
+  const [open, setOpen] = useState(false);
+  const due = useMemo(() => dueToReorder(rows, gap), [rows, gap]);
+  const shown = open ? due : due.slice(0, 5);
+  return (
+    <section className="ad-money ad-cu-due" aria-labelledby="cu-due-h">
+      <div className="ad-money-head">
+        <h2 className="ad-h" id="cu-due-h">Due to reorder ({due.length})</h2>
+      </div>
+      <p className="ad-note">
+        Bought at least twice, nothing ordered for {gap}+ days, and nothing booked. Most recent
+        first — they are the easiest to bring back.
+      </p>
+      <div className="ad-datequick-row" role="group" aria-label="Days without an order">
+        {REORDER_GAPS.map((d) => (
+          <button key={d} type="button" className="ad-filter" aria-pressed={gap === d} onClick={() => setGap(d)}>
+            {d} days
+          </button>
+        ))}
+      </div>
+      {due.length === 0 ? (
+        <p className="ad-pl-quiet">Nobody right now. Every regular has ordered in the last {gap} days.</p>
+      ) : (
+        <ul className="ad-dl-list ad-cu-duelist">
+          {shown.map((r) => (
+            <li key={r.key} className="ad-dl-row">
+              <div className="ad-dl-who">
+                <div className="ad-dl-name">
+                  <strong>{r.name}</strong> · {r.community}
+                </div>
+                <div className="ad-dl-meta">
+                  Last order {fmtDate(r.lastSale)} · <b>{r.daysSince} days ago</b> · {r.paidOrders} orders
+                </div>
+              </div>
+              <a className="ad-dl-call" href={`tel:+91${r.phone}`} aria-label={`Call ${r.name}, ${phoneText(r.phone)}`}>
+                <span className="ad-dl-call-l">Call</span>
+                <span className="ad-dl-call-n">{phoneText(r.phone)}</span>
+              </a>
+              <div className="ad-dl-acts">
+                <a
+                  className="ad-dl-btn is-wa"
+                  href={`https://wa.me/91${r.phone}?text=${encodeURIComponent(nudgeText(r.name))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  WhatsApp nudge
+                </a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {due.length > 5 && (
+        <button type="button" className="ad-editlink" onClick={() => setOpen((o) => !o)}>
+          {open ? "Show fewer" : `Show all ${due.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export default function Customers({ orders, settings, loading, onRefresh, onExpired }) {
   const timezone = settings?.timezone ?? "Asia/Kolkata";
   const today = todayISO(timezone);
@@ -331,6 +399,8 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
         One row per phone number, read live from your orders as of {fmtDate(today)}. Samples and
         sales are counted separately throughout. Cancelled orders are left out.
       </p>
+
+      <DueToReorder rows={model.rows} today={today} />
 
       {/* filters */}
       <div className="ad-cu-filters">

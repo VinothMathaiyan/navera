@@ -35,6 +35,7 @@ import {
 } from "./orders-sort";
 import StatusPicker from "./StatusPicker";
 import { DATE_PRESETS, countPacks, presetRange } from "./date-presets";
+import { BULK_ACTIONS, idChunks, idFilter, planBulk, undoWrites } from "./bulk";
 import {
   isAllStatuses,
   matchesStatus,
@@ -251,6 +252,57 @@ function ConfirmChange({ ask, onYes, onNo }) {
   );
 }
 
+/* One confirmation for a whole batch: what will change, how many, and what
+   is being left alone and why. Same dialog look and focus rules as the
+   single-row confirm. */
+function ConfirmBulk({ plan, actionLabel, verb, onYes, onNo }) {
+  const ref = useRef(null);
+  const noRef = useRef(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    noRef.current?.focus();
+  }, []);
+  const n = plan.apply.length;
+  return (
+    <dialog
+      ref={ref}
+      className="ad-dup"
+      aria-labelledby="ad-bulk-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onNo();
+      }}
+    >
+      <h2 id="ad-bulk-title">
+        {n === 0 ? "Nothing to change" : `${verb[0].toUpperCase()}${verb.slice(1)}: ${n} order${n === 1 ? "" : "s"}?`}
+      </h2>
+      {n > 0 && (
+        <p className="ad-bulk-refs">
+          {plan.apply.slice(0, 12).map((o) => o.reference).join(", ")}
+          {n > 12 && ` and ${n - 12} more`}
+        </p>
+      )}
+      {plan.skipped.map((s) => (
+        <p key={s.reason}>
+          {s.count} left as {s.count === 1 ? "it is" : "they are"}: {s.reason}.
+        </p>
+      ))}
+      {plan.field === "payment" && plan.body.payment_status === "pending" && n > 0 && (
+        <p>The recorded payment date and method will be cleared.</p>
+      )}
+      <button type="button" ref={noRef} className="cta" onClick={onNo}>
+        {n === 0 ? "OK" : "No, keep them"}
+      </button>
+      {n > 0 && (
+        <button type="button" className="ad-ghost ad-dup-add" onClick={onYes}>
+          Yes, update {n} order{n === 1 ? "" : "s"}
+        </button>
+      )}
+    </dialog>
+  );
+}
+
 export default function AllOrders({ orders, settings, loading, onRefresh, onExpired }) {
   // The one change being saved, { id, field, value }, or null. One at a time:
   // every drop-down waits, so an older reload can never land on top of a newer
@@ -272,6 +324,12 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   const [customTo, setCustomTo] = useState("");
   // The drop-down change waiting for Yes / No, or null.
   const [ask, setAsk] = useState(null);
+  // Bulk update (2026-12-12): ticked order ids, the batch waiting for Yes,
+  // and what Undo would put back.
+  const [picked, setPicked] = useState(() => new Set());
+  const [bulkAsk, setBulkAsk] = useState(null);
+  const [bulkUndo, setBulkUndo] = useState(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   // Community name, or "" for every community. Held by name rather than id
   // because the options are read off the orders themselves — that way a
   // community switched off since its last order is still there to pick.
@@ -368,6 +426,19 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   // `shown`: where two orders are equally old, the one it names must not change
   // with the way the table happens to be sorted.
   const sorted = useMemo(() => sortOrders(shown, sort), [shown, sort]);
+  // Only ticks on orders still in view count: change a filter and anything
+  // that dropped out of the list is no longer part of the batch.
+  const pickedShown = useMemo(() => sorted.filter((o) => picked.has(o.id)), [sorted, picked]);
+  const allPicked = sorted.length > 0 && pickedShown.length === sorted.length;
+  const togglePick = (id) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const pickAll = () =>
+    setPicked(allPicked ? new Set() : new Set(sorted.map((o) => o.id)));
 
   const hasRange = fromDate || toDate;
 
@@ -447,6 +518,77 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
       setSaving(null);
     }
   }
+
+  // One PATCH per chunk of ids; return=representation so a write that matched
+  // fewer rows than asked for is noticed rather than reported as done.
+  async function patchMany(ids, body) {
+    let changed = 0;
+    for (const chunk of idChunks(ids)) {
+      const rows = await db(`orders?${idFilter(chunk)}&select=id`, {
+        method: "PATCH",
+        body,
+        prefer: "return=representation",
+      });
+      changed += rows?.length ?? 0;
+    }
+    return changed;
+  }
+
+  function startBulk(actionKey) {
+    const action = BULK_ACTIONS.find((a) => a.key === actionKey);
+    setBulkAsk({ action, plan: planBulk(pickedShown, actionKey) });
+  }
+
+  async function runBulk({ action, plan }) {
+    setBulkAsk(null);
+    if (plan.apply.length === 0) return;
+    setBulkBusy(true);
+    setResult(null);
+    setBulkUndo(null);
+    const ids = plan.apply.map((o) => o.id);
+    const undo = undoWrites(plan.apply, plan.field);
+    try {
+      const changed = await patchMany(ids, plan.body);
+      await onRefresh();
+      setPicked(new Set());
+      if (changed === ids.length) {
+        setBulkUndo({ text: `${changed} order${changed === 1 ? "" : "s"} ${action.done}.`, undo });
+      } else {
+        setResult({
+          ok: false,
+          text: `${changed} of ${ids.length} orders were changed. The rest may have been deleted. Check the list.`,
+        });
+      }
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setResult({ ok: false, text: `The orders were not all changed. ${e.message} Tap Refresh and check.` });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function undoBulk() {
+    const u = bulkUndo;
+    setBulkUndo(null);
+    if (!u) return;
+    setBulkBusy(true);
+    try {
+      for (const g of u.undo) await patchMany(g.ids, g.body);
+      await onRefresh();
+      setResult({ ok: true, text: "Undone. Those orders are back as they were." });
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setResult({ ok: false, text: `Undo did not finish. ${e.message}` });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!bulkUndo) return undefined;
+    const t = setTimeout(() => setBulkUndo(null), 15000);
+    return () => clearTimeout(t);
+  }, [bulkUndo]);
 
   // Every drop-down change asks first (2026-12-12). Nothing is written until
   // "Yes" is tapped; the drop-down is controlled, so on "No" it simply shows
@@ -756,6 +898,37 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
           {describeSort(sort)} Tap a column heading to sort, and tap it again to
           reverse.
         </p>
+        {/* Bulk update: tick orders (or all shown), then one action, one
+            confirmation, and Undo. Sticks to the top of the screen while
+            scrolling the list, so the action is always in reach. */}
+        <div className={"ad-bulkbar" + (pickedShown.length ? " is-on" : "")} role="group" aria-label="Update many orders">
+          <label className="ad-bulk-all">
+            <input type="checkbox" checked={allPicked} onChange={pickAll} disabled={bulkBusy} />
+            <span>
+              {pickedShown.length
+                ? `${pickedShown.length} selected`
+                : `Select all ${sorted.length} shown`}
+            </span>
+          </label>
+          {pickedShown.length > 0 && (
+            <div className="ad-bulk-acts">
+              {BULK_ACTIONS.map((a) => (
+                <button
+                  key={a.key}
+                  type="button"
+                  className={"ad-dl-btn" + (a.key === "delivered" ? " is-main" : "")}
+                  disabled={bulkBusy || saving !== null}
+                  onClick={() => startBulk(a.key)}
+                >
+                  {a.label}
+                </button>
+              ))}
+              <button type="button" className="ad-editlink" onClick={() => setPicked(new Set())}>
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
         <div className="ad-tablewrap">
           <table className="ad-table ad-orders-table">
             <caption className="sr-only">
@@ -779,12 +952,27 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                 const c = o.customer ?? {};
                 return (
                   <tr key={o.id}>
-                    <th scope="row">{o.reference}</th>
+                    <th scope="row">
+                      <label className="ad-pick">
+                        <input
+                          type="checkbox"
+                          checked={picked.has(o.id)}
+                          onChange={() => togglePick(o.id)}
+                          disabled={bulkBusy}
+                          aria-label={`Select ${o.reference}`}
+                        />
+                        <span>{o.reference}</span>
+                      </label>
+                    </th>
                     <td>{placedDate(o.created_at, timezone)}</td>
                     <td>{short(o.delivery_date)}</td>
                     <td>
                       {c.name ?? "—"}
-                      {c.phone && <span className="ad-table-sub">{c.phone}</span>}
+                      {c.phone && (
+                        <a className="ad-table-sub ad-tel" href={`tel:+91${c.phone}`} aria-label={`Call ${c.name ?? "customer"}, ${c.phone}`}>
+                          {c.phone}
+                        </a>
+                      )}
                     </td>
                     <td>{community(c)}</td>
                     <td>{packSummary(o.items)}</td>
@@ -847,6 +1035,16 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
         </>
       )}
 
+      {bulkAsk && (
+        <ConfirmBulk
+          plan={bulkAsk.plan}
+          actionLabel={bulkAsk.action.label}
+          verb={bulkAsk.action.verb}
+          onNo={() => setBulkAsk(null)}
+          onYes={() => runBulk(bulkAsk)}
+        />
+      )}
+
       {ask && (
         <ConfirmChange
           ask={ask}
@@ -861,6 +1059,14 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
 
       {/* Always in the page, so screen readers hear what appears inside it. */}
       <div role="status">
+        {bulkUndo && !result && (
+          <div className="ad-toast">
+            <span>{bulkUndo.text}</span>
+            <button type="button" className="ad-mini" onClick={undoBulk} disabled={bulkBusy}>
+              Undo
+            </button>
+          </div>
+        )}
         {result && (
           <div className={"ad-toast" + (result.ok ? "" : " is-error")}>
             <span>{result.text}</span>

@@ -1027,6 +1027,33 @@ of Plan (with "← Back to Plan"), until the team is happy to remove them.
 - The WhatsApp message menu is not on Plan (never used); it survives only on
   the old Dashboard card.
 
+#### All Orders bulk update and Due to reorder — added 2026-12-12
+
+Founder request: change status and payment "all in one go", and a list of
+regulars who have gone quiet.
+
+- **Bulk update** (`app/admin/bulk.js`, pure): a tick-box on each row's order
+  number and "Select all N shown" in a bar that sticks to the top while
+  scrolling. Ticks follow the filters — an order that drops out of view drops
+  out of the batch. Actions: **Mark delivered · Paid (UPI) · Paid (Cash) ·
+  Mark unpaid**. Same writes as the single-row drop-downs (`{status}` only, or
+  `{payment_status, payment_method}` only). `planBulk` skips cancelled orders,
+  samples for payment actions, and orders already in that state, and the ONE
+  confirmation says how many will change and what is left alone and why.
+  Writes go as `id=in.(…)` in chunks of 80 with `return=representation`, and a
+  short count is reported rather than called success. **Undo** (15 s) puts back
+  each order's own previous values, grouped by value (`undoWrites`), so a batch
+  of mixed Confirmed / Preparing orders returns to exactly that mix.
+- The phone number on each row is a tap-to-call `tel:` link.
+- **Due to reorder** (`app/admin/reorder.js`, top of the Customers view):
+  customers with at least two sales, last sale N+ days ago, nothing booked
+  (an upcoming order makes days-since 0, so they drop off by themselves).
+  Gap chips 7 / 14 / 21 / 30, **default 14** (founder: a weekly customer who
+  has skipped two weeks). Built from `buildCustomerModel` rows, so it counts
+  exactly as the Customers table does, and it ignores that view's filters.
+  Each row: Call link and a **WhatsApp nudge** (plain `wa.me` anchor, nothing
+  written; text in `nudgeText`, no day or time promised).
+
 #### All Orders column sorting — added 2026-11-30
 
 Every heading sorts its column; a second tap reverses it. The logic is in
