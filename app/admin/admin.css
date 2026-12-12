@@ -2196,6 +2196,6 @@
   object-fit: contain;
   border-radius: var(--r-s);
 }
-.ad-dl-scan-id { margin-top: 8px; font-size: 15px; font-weight: 600; }
+.ad-dl-scan-id { margin-top: 8px; font-size: 15px; text-align: center; line-height: 1.5; overflow-wrap: anywhere; }
 .ad-dl-scan-paid { margin-top: 14px; }
 .ad-dl-scan-close { width: 100%; margin-top: 10px; }

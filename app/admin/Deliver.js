@@ -23,7 +23,7 @@ import {
   reminderText,
   rowKind,
 } from "./deliver-round";
-import { PAYEE_NAME, QR_IMAGE, UPI_ID } from "./upi";
+import { PAY_PHONE, PAYEE_NAME, QR_IMAGE, UPI_ID } from "./upi";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -75,7 +75,12 @@ function ScanDialog({ order, onPaid, onClose }) {
           PhonePe issued it, at whatever size the screen allows. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="ad-dl-scan-qr" src={QR_IMAGE} alt={`UPI QR code for ${PAYEE_NAME}`} />
-      {UPI_ID && <div className="ad-dl-scan-id">UPI ID: {UPI_ID}</div>}
+      {(UPI_ID || PAY_PHONE) && (
+        <div className="ad-dl-scan-id">
+          {PAY_PHONE && <div>Or pay to phone number: <strong>{PAY_PHONE}</strong></div>}
+          {UPI_ID && <div>UPI ID: <strong>{UPI_ID}</strong></div>}
+        </div>
+      )}
       <button type="button" className="cta ad-dl-scan-paid" onClick={onPaid}>
         Paid (UPI) · delivered
       </button>
@@ -394,7 +399,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired 
                   {p.phone && (
                     <a
                       className="ad-dl-btn is-wa"
-                      href={`https://wa.me/91${p.phone}?text=${encodeURIComponent(reminderText(p, short))}`}
+                      href={`https://wa.me/91${p.phone}?text=${encodeURIComponent(reminderText(p, short, { phone: PAY_PHONE, upi: UPI_ID }))}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >

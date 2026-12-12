@@ -980,8 +980,11 @@ until the founder has used Deliver on a real round.
   (payee NAVERA), cropped to the code; the payload was decoded before and after
   the crop and is identical. It is shown as issued, never regenerated with an
   amount, because editing a merchant QR can break it. The amount is shown big
-  above it. `UPI_ID` in `upi.js` (founder-supplied, a personal @ybl ID, unlike
-  the QR's merchant @ibl) renders under the QR; empty string hides it. The site cannot see whether money
+  above it. The QR was replaced the same day with the founder-confirmed one (ID
+  `6385911104-oc5b@axl`). `UPI_ID` (`…-oc5b@ybl`) and `PAY_PHONE` (63859
+  11104) in `upi.js` show under the QR and in the reminder; @ybl / @ibl / @axl
+  on the same handle are PhonePe bank suffixes for one account. Empty string
+  hides either. The site cannot see whether money
   arrived — staff check the customer's screen or their own payment alert.
 - **To collect**: delivered sales still pending, grouped by phone, oldest
   first. WhatsApp reminder (plain `wa.me` anchor, nothing written; text in

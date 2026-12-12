@@ -132,7 +132,7 @@ export function buildCollect(orders) {
 
 // The reminder a "pay later" customer gets. Plain, warm, no pressure, and no
 // token or link — WhatsApp messages get forwarded.
-export function reminderText(person, dayLabel) {
+export function reminderText(person, dayLabel, pay = {}) {
   const first = (person.name ?? "").trim().split(/\s+/)[0] || "there";
   const lines = person.orders.map(
     (o) => `• ${o.reference} (${dayLabel(o.delivery_date)}): ₹${amountOf(o).toLocaleString("en-IN")}`
@@ -144,7 +144,10 @@ export function reminderText(person, dayLabel) {
     `A gentle reminder that ${total} is still pending:`,
     ...lines,
     "",
-    "You can pay by UPI whenever it suits you. Thank you!",
+    "You can pay by UPI whenever it suits you.",
+    ...(pay.phone ? [`Phone number: ${pay.phone}`] : []),
+    ...(pay.upi ? [`UPI ID: ${pay.upi}`] : []),
+    "Thank you!",
     "– Navera",
   ].join("\n");
 }
