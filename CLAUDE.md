@@ -942,6 +942,10 @@ Founder request, three changes on All Orders:
 - **Count bar** above the table: orders, packs, and packs per size, for the
   same `shown` rows as the table, CSV and Money panel. Sizes come from the data;
   sample orders are counted and named in the line under it.
+  Beside them: **delivered** and **to deliver** (everything not yet delivered:
+  confirmed, preparing, dispatched; with its pack count). Cancelled orders are
+  in neither. Same rows, so picking a community answers "how many delivered,
+  how many left there".
 - **Every Status / Payment drop-down change asks first** in a native
   `<dialog>` (same look as "Already added"): order, customer, old → new.
   "No, keep it" has the focus and Esc means No; nothing is written until Yes.

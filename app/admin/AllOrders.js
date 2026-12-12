@@ -386,6 +386,21 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   const money = useMemo(() => computeMoney(shown, today), [shown, today]);
   const packs = useMemo(() => countPacks(shown), [shown]);
   const sampleOrders = useMemo(() => shown.filter((o) => !isSale(o)).length, [shown]);
+  // Delivered vs still to deliver (2026-12-12), for the same rows. Cancelled
+  // orders are in neither; everything not delivered (confirmed, preparing,
+  // dispatched) is still to deliver.
+  const delivery = useMemo(() => {
+    const d = { done: 0, left: 0, leftPacks: 0 };
+    for (const o of shown) {
+      if (isCancelled(o)) continue;
+      if (o.status === "delivered") d.done += 1;
+      else {
+        d.left += 1;
+        d.leftPacks += countPacks([o]).total;
+      }
+    }
+    return d;
+  }, [shown]);
 
   const scopeLabel = useMemo(() => {
     const parts = [];
@@ -702,6 +717,22 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
           <div className="n">{packs.total}</div>
           <div className="l">pack{packs.total === 1 ? "" : "s"}</div>
         </div>
+        <div className="ad-countbar-fig is-done">
+          <div className="n">{delivery.done}</div>
+          <div className="l">delivered</div>
+        </div>
+        <div className="ad-countbar-fig is-left">
+          <div className="n">{delivery.left}</div>
+          <div className="l">
+            to deliver
+            {delivery.left > 0 && (
+              <span className="sub">
+                {delivery.leftPacks} pack{delivery.leftPacks === 1 ? "" : "s"}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="ad-countbar-break" aria-hidden="true" />
         {packs.sizes.map(([grams, qty]) => (
           <div key={grams} className="ad-countbar-fig is-size">
             <div className="n">{qty}</div>
