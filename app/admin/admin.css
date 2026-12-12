@@ -2008,3 +2008,194 @@
 .ad-countbar-fig.is-left .n { color: var(--danger); }
 .ad-countbar-fig .l .sub { display: block; font-size: 12px; }
 .ad-countbar-fig { align-self: flex-start; }
+
+/* ---------------- Deliver tab (2026-12-12) ----------------
+   Built to be held in one hand at an apartment. Every button is 44px or more;
+   the main action on each row is the filled green one. */
+
+/* Five tabs on a 360px phone: tighten the tab padding and type a little below
+   md so all five fit on one row without wrapping. */
+/* Five tabs on a 360px phone: one row, never wrapping a label onto two lines.
+   If they don't all fit, the row scrolls sideways; Deliver is first so it is
+   always on screen. */
+@media (max-width: 767px) {
+  .ad-tabs {
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ad-tabs::-webkit-scrollbar { display: none; }
+  .ad-tab { flex: 1 0 auto; padding: 10px 9px; font-size: 13.5px; white-space: nowrap; }
+}
+
+.ad-dl-days, .ad-dl-areas { margin: 4px 0 12px; }
+.ad-dl-days { flex-wrap: nowrap; }
+.ad-dl-days .ad-filter {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+  padding: 7px 6px;
+  border-radius: var(--r-s);
+}
+.ad-dl-chipn { font-weight: 500; font-size: 12px; }
+
+.ad-dl-sum {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  background: var(--sage);
+  border-radius: var(--r-s);
+  font-size: 16px;
+  color: var(--green-deep);
+}
+.ad-dl-sum-sub { margin-top: 2px; font-size: 13.5px; color: var(--green-soft); }
+
+.ad-dl-comm { margin-top: 18px; }
+.ad-dl-comm-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  color: var(--green);
+}
+.ad-dl-comm-n { font-family: var(--font-body); font-size: 13px; font-weight: 600; color: var(--muted); }
+.ad-dl-bar {
+  height: 6px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.ad-dl-bar span { display: block; height: 100%; background: var(--green-soft); }
+.ad-dl-alldone { margin: 6px 0; font-size: 14px; color: var(--green-soft); font-weight: 600; }
+
+.ad-dl-block { margin-top: 12px; }
+.ad-dl-block-h {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.ad-dl-list { list-style: none; margin: 0; padding: 0; }
+.ad-dl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  align-items: start;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 11px 12px;
+}
+.ad-dl-row + .ad-dl-row { margin-top: 8px; }
+.ad-dl-row.is-sample { border-left: 4px solid var(--mustard-dk); }
+.ad-dl-name { font-size: 16px; color: var(--ink); overflow-wrap: anywhere; }
+.ad-dl-name strong { color: var(--green-deep); }
+.ad-dl-meta { margin-top: 2px; font-size: 13.5px; color: var(--muted); }
+.ad-dl-state { font-weight: 700; color: var(--green-soft); }
+
+.ad-dl-call {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 56px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--green);
+  text-decoration: none;
+}
+
+.ad-dl-acts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ad-dl-acts:empty { display: none; }
+.ad-dl-btn {
+  flex: 1 1 0;
+  min-height: 48px;
+  min-width: 0;
+  padding: 10px 8px;
+  background: var(--card);
+  border: 1.5px solid var(--green-soft);
+  border-radius: var(--r-s);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--green);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+.ad-dl-btn.is-main { flex-grow: 1.4; background: var(--green); border-color: var(--green-deep); color: #fff; }
+.ad-dl-btn.is-wa { flex-basis: 100%; background: var(--sage); border-color: var(--sage); color: var(--green-deep); }
+.ad-dl-btn:disabled { opacity: 0.5; cursor: default; }
+
+.ad-dl-done { margin-top: 12px; }
+.ad-dl-done-t {
+  min-height: 44px;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--green-soft);
+  cursor: pointer;
+}
+
+/* The scanner: as big as the screen allows, on white, with the amount on top
+   so the customer types the right figure. */
+.ad-dl-scan {
+  width: 100%;
+  max-width: 480px;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 16px 16px 20px;
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+}
+.ad-dl-scan:not([open]) { display: none; }
+.ad-dl-scan::backdrop { background: #fff; }
+.ad-dl-scan-amt {
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--green-deep);
+}
+.ad-dl-scan-who { margin: 4px 0 10px; font-size: 14px; color: var(--muted); text-align: center; }
+.ad-dl-scan-qr {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 62dvh;
+  object-fit: contain;
+  border-radius: var(--r-s);
+}
+.ad-dl-scan-id { margin-top: 8px; font-size: 15px; font-weight: 600; }
+.ad-dl-scan-paid { margin-top: 14px; }
+.ad-dl-scan-close { width: 100%; margin-top: 10px; }

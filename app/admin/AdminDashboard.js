@@ -18,6 +18,7 @@ import Products from "./Products";
 import Areas from "./Areas";
 import Production from "./Production";
 import AllOrders from "./AllOrders";
+import Deliver from "./Deliver";
 import Customers from "./Customers";
 import {
   nextDeliveryDates,
@@ -427,6 +428,14 @@ export default function AdminDashboard() {
         <button
           type="button"
           className="ad-tab"
+          aria-pressed={view === "deliver"}
+          onClick={() => setView("deliver")}
+        >
+          Deliver
+        </button>
+        <button
+          type="button"
+          className="ad-tab"
           aria-pressed={view === "dashboard"}
           onClick={() => setView("dashboard")}
         >
@@ -487,6 +496,17 @@ export default function AdminDashboard() {
             dates={weekDates}
             today={today}
             onChanged={reloadAll}
+            onExpired={dropToLogin}
+          />
+        </div>
+      ) : view === "deliver" ? (
+        <div className="ad-wrap is-narrow">
+          {error && <div className="ad-err">{error}</div>}
+          <Deliver
+            orders={allOrders}
+            settings={settings}
+            today={today}
+            onRefresh={reloadAll}
             onExpired={dropToLogin}
           />
         </div>

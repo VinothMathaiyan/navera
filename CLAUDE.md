@@ -952,6 +952,44 @@ Founder request, three changes on All Orders:
   Replaces the old `window.confirm` that only covered Paid → Pending (that
   warning line is kept inside the new pop-up).
 
+#### Deliver tab (`app/admin/Deliver.js`, `deliver-round.js`, `upi.js`) — added 2026-12-12
+
+Founder request: one screen for the evening round, held in one hand at the
+apartment. Delivery and payment happen at the same doorstep (about 80% pay
+there and then, nearly all by scanning the UPI QR; the rest say "later" and
+get a reminder). It is the **first tab**; the Dashboard is unchanged and stays
+until the founder has used Deliver on a real round.
+
+- **Round**: Yesterday / Today / Tomorrow, then communities, then **blocks**
+  (`blockOf`: leading letter of the flat, "B303" → B; anything else is
+  "Other", last), flats in natural order. Progress per community and for the
+  day: delivered of total, to deliver, ₹ to collect.
+- **Status here is two-valued**: delivered or not. confirmed / preparing /
+  dispatched all show as "to deliver". The statuses themselves are untouched,
+  and Production's Start button still writes `preparing` in bulk — the milk
+  forecast depends on it (preparing = milk already bought).
+- **Row actions**: sale still owing → Scan & pay / Cash / Pay later; sample
+  or already paid → Delivered. **One tap writes both axes**
+  (`{status: delivered, payment_status: paid, payment_method}`) — a deliberate,
+  founder-approved exception to the Dashboard card's two-axes rule, because
+  here they happen together. Pay later writes `{status}` only.
+- **No confirm pop-ups; Undo instead** (10 s bar), which PATCHes back only the
+  columns that tap changed. Delivered rows fold into "Delivered (n)"; a pay-later
+  row there still offers Scan & pay / Cash.
+- **Scanner**: `public/upi-qr.jpg` is the founder's PhonePe **merchant** QR
+  (payee NAVERA), cropped to the code; the payload was decoded before and after
+  the crop and is identical. It is shown as issued, never regenerated with an
+  amount, because editing a merchant QR can break it. The amount is shown big
+  above it. `UPI_ID` in `upi.js` is an **empty placeholder** until the founder
+  supplies it; it renders only when filled. The site cannot see whether money
+  arrived — staff check the customer's screen or their own payment alert.
+- **To collect**: delivered sales still pending, grouped by phone, oldest
+  first. WhatsApp reminder (plain `wa.me` anchor, nothing written; text in
+  `reminderText`, no tokens or links), plus UPI received / Cash received, which
+  mark all that person's listed orders paid, with Undo.
+- Tabs on a phone: one row, `nowrap`, scrolls sideways if needed (five no
+  longer fit at 360px without wrapping "All Orders").
+
 #### All Orders column sorting — added 2026-11-30
 
 Every heading sorts its column; a second tap reverses it. The logic is in
