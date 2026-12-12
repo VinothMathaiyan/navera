@@ -12,7 +12,7 @@
 // payment_method only. Cancel (which deletes) and WhatsApp messages stay on
 // the Dashboard.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import { STATUS_FLOW, STATUS_LABEL } from "./production-summary";
 import { SOURCE_LABEL } from "./AdminDashboard";
@@ -34,6 +34,7 @@ import {
   sortOrders,
 } from "./orders-sort";
 import StatusPicker from "./StatusPicker";
+import { DATE_PRESETS, countPacks, presetRange } from "./date-presets";
 import {
   isAllStatuses,
   matchesStatus,
@@ -195,6 +196,61 @@ function SortTh({ col, sort, onSort }) {
   );
 }
 
+/* Asks before a drop-down change is saved (2026-12-12, founder request: a
+   drop-down in a long table is easy to mis-pick). Same native <dialog> as the
+   Dashboard's "Already added" pop-up: the page behind can't be tapped, Esc
+   means No, and "No, keep it" has the focus so a stray Enter changes nothing. */
+function ConfirmChange({ ask, onYes, onNo }) {
+  const ref = useRef(null);
+  const noRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    noRef.current?.focus();
+  }, []);
+
+  const c = ask.order.customer ?? {};
+  return (
+    <dialog
+      ref={ref}
+      className="ad-dup"
+      aria-labelledby="ad-confirm-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onNo();
+      }}
+    >
+      <h2 id="ad-confirm-title">
+        Change {ask.field === "status" ? "status" : "payment"}?
+      </h2>
+      <ul className="ad-dup-list">
+        <li>
+          <strong>
+            {ask.order.reference} · {c.name ?? "—"}
+          </strong>
+          <span>
+            {community(c)} · for {short(ask.order.delivery_date)}
+          </span>
+        </li>
+      </ul>
+      <p className="ad-confirm-change">
+        <span>{ask.fromLabel}</span>
+        <span aria-hidden="true"> → </span>
+        <span className="sr-only"> to </span>
+        <strong>{ask.toLabel}</strong>
+      </p>
+      {ask.warning && <p>{ask.warning}</p>}
+      <button type="button" ref={noRef} className="cta" onClick={onNo}>
+        No, keep it
+      </button>
+      <button type="button" className="ad-ghost ad-dup-add" onClick={onYes}>
+        Yes, change to {ask.toLabel}
+      </button>
+    </dialog>
+  );
+}
+
 export default function AllOrders({ orders, settings, loading, onRefresh, onExpired }) {
   // The one change being saved, { id, field, value }, or null. One at a time:
   // every drop-down waits, so an older reload can never land on top of a newer
@@ -209,8 +265,13 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   // Delivery-date range, not placed-date — this mirrors the Dashboard tab's
   // own date picker, just widened from "one day" to "from / to". Empty
   // string means that end of the range is open.
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  // The quick date choice (./date-presets.js). "custom" uses the From / to
+  // inputs below. Opens on "all" so the Money panel still opens on all time.
+  const [datePreset, setDatePreset] = useState("all");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  // The drop-down change waiting for Yes / No, or null.
+  const [ask, setAsk] = useState(null);
   // Community name, or "" for every community. Held by name rather than id
   // because the options are read off the orders themselves — that way a
   // community switched off since its last order is still there to pick.
@@ -222,6 +283,10 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   const timezone = settings?.timezone ?? "Asia/Kolkata";
   const list = orders ?? [];
   const statuses = statusOptions(list);
+  const today = todayISO(timezone);
+  const range = presetRange(datePreset, today) ?? { from: customFrom, to: customTo };
+  const fromDate = range.from;
+  const toDate = range.to;
 
   const inRange = useMemo(() => {
     return (o) =>
@@ -318,8 +383,9 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   // figure, because `shown` then equals `list`; nothing is lost, and the
   // scope label below always names exactly what's included so it can't be
   // misread as all-time when it isn't.
-  const today = todayISO(timezone);
   const money = useMemo(() => computeMoney(shown, today), [shown, today]);
+  const packs = useMemo(() => countPacks(shown), [shown]);
+  const sampleOrders = useMemo(() => shown.filter((o) => !isSale(o)).length, [shown]);
 
   const scopeLabel = useMemo(() => {
     const parts = [];
@@ -327,11 +393,14 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
       parts.push(statusSummary(hiddenStatuses, statuses));
     if (activeArea) parts.push(activeArea);
     if (paymentFilter) parts.push(PAYMENT_LABEL[paymentFilter]);
-    if (fromDate && toDate) parts.push(`${short(fromDate)}–${short(toDate)}`);
+    const preset = DATE_PRESETS.find((p) => p.key === datePreset);
+    if (datePreset !== "custom" && datePreset !== "all") parts.push(preset.label);
+    else if (fromDate && toDate && fromDate === toDate) parts.push(short(fromDate));
+    else if (fromDate && toDate) parts.push(`${short(fromDate)}–${short(toDate)}`);
     else if (fromDate) parts.push(`from ${short(fromDate)}`);
     else if (toDate) parts.push(`through ${short(toDate)}`);
     return parts.length ? parts.join(" · ") : "all time";
-  }, [hiddenStatuses, statuses, activeArea, paymentFilter, fromDate, toDate]);
+  }, [hiddenStatuses, statuses, activeArea, paymentFilter, fromDate, toDate, datePreset]);
 
   useEffect(() => {
     if (!result?.ok) return undefined;
@@ -364,23 +433,39 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
     }
   }
 
+  // Every drop-down change asks first (2026-12-12). Nothing is written until
+  // "Yes" is tapped; the drop-down is controlled, so on "No" it simply shows
+  // the stored value again.
   function changeStatus(order, status) {
-    save(order, "status", status, { status }, `is now ${STATUS_LABEL[status]}.`);
+    if (status === order.status) return;
+    setAsk({
+      order,
+      field: "status",
+      fromLabel: STATUS_LABEL[order.status] ?? order.status,
+      toLabel: STATUS_LABEL[status],
+      run: () =>
+        save(order, "status", status, { status }, `is now ${STATUS_LABEL[status]}.`),
+    });
   }
 
   function changePayment(order, choice) {
-    // Going back to Pending erases when and how it was paid, and a drop-down in
-    // a long table is easy to mis-pick, so that one direction asks first.
-    if (
-      choice === "pending" &&
-      !window.confirm(
-        `Mark ${order.reference} as Pending? The recorded payment date and method will be cleared.`
-      )
-    ) {
-      return;
-    }
-    const label = PAYMENT_CHOICES.find((c) => c.value === choice).label;
-    save(order, "payment", choice, paymentWrite(choice), `payment is now ${label}.`);
+    const current = paymentChoice(order);
+    if (choice === current) return;
+    const labelOf = (v) => PAYMENT_CHOICES.find((c) => c.value === v)?.label ?? v;
+    const label = labelOf(choice);
+    setAsk({
+      order,
+      field: "payment",
+      fromLabel: labelOf(current),
+      toLabel: label,
+      // Going back to Pending erases when and how it was paid.
+      warning:
+        choice === "pending"
+          ? "The recorded payment date and method will be cleared."
+          : null,
+      run: () =>
+        save(order, "payment", choice, paymentWrite(choice), `payment is now ${label}.`),
+    });
   }
 
   // The value a drop-down shows: what is being saved, until the reload lands.
@@ -511,33 +596,54 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
       <p className="ad-note">
         Every order ever placed, across every delivery date — the record of
         what happened, not the tonight&apos;s-batch view. Pick a status or a
-        payment in the table and it saves straight away. To cancel an order or
+        payment in the table and it asks you to confirm before saving. To cancel an order or
         send a WhatsApp message, use the Dashboard tab.
       </p>
 
-      <div className="ad-anydate ad-daterange">
-        <label htmlFor="from-date">From</label>
-        <input
-          id="from-date"
-          type="date"
-          value={fromDate}
-          max={toDate || undefined}
-          onChange={(e) => setFromDate(e.target.value)}
-        />
-        <label htmlFor="to-date">to</label>
-        <input
-          id="to-date"
-          type="date"
-          value={toDate}
-          min={fromDate || undefined}
-          onChange={(e) => setToDate(e.target.value)}
-        />
-        {hasRange && (
-          <button type="button" className="ad-filter" onClick={() => { setFromDate(""); setToDate(""); }}>
-            Clear dates
-          </button>
-        )}
+      <div className="ad-datequick" role="group" aria-label="Delivery date">
+        <span className="ad-datequick-l">Delivery date</span>
+        <div className="ad-datequick-row">
+          {DATE_PRESETS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              className="ad-filter"
+              aria-pressed={datePreset === p.key}
+              onClick={() => {
+                if (p.key === "custom" && datePreset !== "custom") {
+                  // Start the custom range from whatever was showing.
+                  setCustomFrom(fromDate);
+                  setCustomTo(toDate);
+                }
+                setDatePreset(p.key);
+              }}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {datePreset === "custom" && (
+        <div className="ad-anydate ad-daterange">
+          <label htmlFor="from-date">From</label>
+          <input
+            id="from-date"
+            type="date"
+            value={customFrom}
+            max={customTo || undefined}
+            onChange={(e) => setCustomFrom(e.target.value)}
+          />
+          <label htmlFor="to-date">to</label>
+          <input
+            id="to-date"
+            type="date"
+            value={customTo}
+            min={customFrom || undefined}
+            onChange={(e) => setCustomTo(e.target.value)}
+          />
+        </div>
+      )}
 
       <div className="ad-orders-picks">
         <div className="field ad-orders-community">
@@ -582,6 +688,30 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
               pending.
             </span>
           )}
+        </div>
+      </div>
+
+      {/* What the filters add up to: orders and packs, by size. Follows every
+          filter above, the same rows as the table, the CSV and the Money panel. */}
+      <div className="ad-countbar" aria-live="polite">
+        <div className="ad-countbar-fig">
+          <div className="n">{shown.length}</div>
+          <div className="l">order{shown.length === 1 ? "" : "s"}</div>
+        </div>
+        <div className="ad-countbar-fig">
+          <div className="n">{packs.total}</div>
+          <div className="l">pack{packs.total === 1 ? "" : "s"}</div>
+        </div>
+        {packs.sizes.map(([grams, qty]) => (
+          <div key={grams} className="ad-countbar-fig is-size">
+            <div className="n">{qty}</div>
+            <div className="l">× {grams}g</div>
+          </div>
+        ))}
+        <div className="ad-countbar-scope">
+          {scopeLabel}
+          {sampleOrders > 0 &&
+            ` · includes ${sampleOrders} sample order${sampleOrders === 1 ? "" : "s"}`}
         </div>
       </div>
 
@@ -684,6 +814,18 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
           </table>
         </div>
         </>
+      )}
+
+      {ask && (
+        <ConfirmChange
+          ask={ask}
+          onNo={() => setAsk(null)}
+          onYes={() => {
+            const run = ask.run;
+            setAsk(null);
+            run();
+          }}
+        />
       )}
 
       {/* Always in the page, so screen readers hear what appears inside it. */}

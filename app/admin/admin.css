@@ -1959,3 +1959,45 @@
   accent-color: var(--green);
 }
 .ad-pickrow .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* ---------------- All Orders: quick dates, counts, confirm (2026-12-12) ---------------- */
+
+/* One tap for the days actually checked. Wraps on a phone, never scrolls
+   the page sideways. Every chip keeps the 44px .ad-filter height. */
+.ad-datequick { margin: 6px 0 10px; }
+.ad-datequick-l {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ad-datequick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ad-datequick-row .ad-filter { padding: 10px 13px; }
+
+/* Orders and packs for whatever the filters pick. */
+.ad-countbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 22px;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  background: var(--sage);
+  border-radius: var(--r-s);
+}
+.ad-countbar-fig .n {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.1;
+  font-weight: 600;
+  color: var(--green-deep);
+}
+.ad-countbar-fig .l { font-size: 13px; color: var(--green-soft); }
+.ad-countbar-fig.is-size .n { font-size: 19px; }
+.ad-countbar-scope {
+  flex: 1 1 100%;
+  font-size: 12.5px;
+  color: var(--green-soft);
+}
+
+.ad-dup p.ad-confirm-change { font-size: 16px; color: var(--green-deep); }

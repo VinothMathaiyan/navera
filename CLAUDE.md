@@ -929,6 +929,25 @@ read-only rule this tab had. The Dashboard card still does both too.
 - One save at a time; the result shows in a fixed bar at the bottom, since a
   changed row can leave the filtered list.
 
+#### All Orders quick dates, counts and confirm — added 2026-12-12
+
+Founder request, three changes on All Orders:
+
+- **Quick date chips** (`app/admin/date-presets.js`, pure): All dates / Today /
+  Yesterday / Yesterday + today / Tomorrow / Last 7 days / Pick dates. All are
+  **delivery-date** ranges, as the From / to inputs always were; "today" comes
+  through `settings.timezone`. From / to only show under "Pick dates", seeded
+  with whatever was showing. Opens on All dates so the Money panel still opens
+  on all time.
+- **Count bar** above the table: orders, packs, and packs per size, for the
+  same `shown` rows as the table, CSV and Money panel. Sizes come from the data;
+  sample orders are counted and named in the line under it.
+- **Every Status / Payment drop-down change asks first** in a native
+  `<dialog>` (same look as "Already added"): order, customer, old → new.
+  "No, keep it" has the focus and Esc means No; nothing is written until Yes.
+  Replaces the old `window.confirm` that only covered Paid → Pending (that
+  warning line is kept inside the new pop-up).
+
 #### All Orders column sorting — added 2026-11-30
 
 Every heading sorts its column; a second tap reverses it. The logic is in
