@@ -444,14 +444,6 @@ export default function AdminDashboard() {
       </header>
 
       <nav className="ad-tabs" aria-label="Admin sections">
-        <button
-          type="button"
-          className="ad-tab"
-          aria-pressed={view === "deliver"}
-          onClick={() => setView("deliver")}
-        >
-          Deliver
-        </button>
         {/* Plan replaced the Dashboard and Production tabs (2026-12-12). The
             old screens still open from links at the bottom of Plan, and keep
             the Plan tab lit while they do. */}
@@ -462,6 +454,15 @@ export default function AdminDashboard() {
           onClick={() => setView("plan")}
         >
           Plan
+        </button>
+        {/* Plan first, then Deliver: the order the day runs in (2026-12-12). */}
+        <button
+          type="button"
+          className="ad-tab"
+          aria-pressed={view === "deliver"}
+          onClick={() => setView("deliver")}
+        >
+          Deliver
         </button>
         <button
           type="button"

@@ -38,6 +38,22 @@ function addDays(iso, n) {
 }
 const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN");
 
+// "9876543210" → "98765 43210", the way people read a number out.
+const phoneText = (p) => (/^\d{10}$/.test(p ?? "") ? `${p.slice(0, 5)} ${p.slice(5)}` : p ?? "");
+
+// The customer's number, shown in full and tappable: on a phone it opens the
+// dialler with the number filled in (tel: link). Founder request 2026-12-12 —
+// when nobody answers the door, the number is what you need.
+function CallLink({ phone, name }) {
+  if (!phone) return null;
+  return (
+    <a className="ad-dl-call" href={`tel:+91${phone}`} aria-label={`Call ${name ?? "customer"}, ${phoneText(phone)}`}>
+      <span className="ad-dl-call-l">Call</span>
+      <span className="ad-dl-call-n">{phoneText(phone)}</span>
+    </a>
+  );
+}
+
 const PAY_LABEL = { upi: "Paid (UPI)", cash: "Paid (Cash)" };
 
 function stateText(o) {
@@ -115,11 +131,7 @@ function OrderRow({ order, busy, onAct, onScan }) {
           )}
         </div>
       </div>
-      {c.phone && (
-        <a className="ad-dl-call" href={`tel:+91${c.phone}`} aria-label={`Call ${c.name ?? "customer"}`}>
-          Call
-        </a>
-      )}
+      <CallLink phone={c.phone} name={c.name} />
       <div className="ad-dl-acts">
         {kind === "pay" ? (
           <>
@@ -390,11 +402,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired 
                     {p.orders.map((o) => `${o.reference} (${short(o.delivery_date)})`).join(", ")}
                   </div>
                 </div>
-                {p.phone && (
-                  <a className="ad-dl-call" href={`tel:+91${p.phone}`} aria-label={`Call ${p.name}`}>
-                    Call
-                  </a>
-                )}
+                <CallLink phone={p.phone} name={p.name} />
                 <div className="ad-dl-acts">
                   {p.phone && (
                     <a

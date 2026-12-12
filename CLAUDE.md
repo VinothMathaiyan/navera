@@ -992,12 +992,17 @@ until the founder has used Deliver on a real round.
   mark all that person's listed orders paid, with Undo.
 - Tabs on a phone: one row, `nowrap`, scrolls sideways if needed (five no
   longer fit at 360px without wrapping "All Orders").
+- **Each row shows the customer's phone number** as a tap-to-call `tel:+91…`
+  link ("Call / 98765 43210"), on the round and in To collect — founder
+  request 2026-12-12, for when nobody answers the door.
 
 #### Plan tab (`app/admin/Plan.js`) — added 2026-12-12
 
 Founder decision: the Dashboard and Production tabs are merged into **Plan**,
 the screen for everything before the round. Tabs are now **Deliver · Plan ·
 All Orders · Settings** (four fit a 360px phone again), and Plan opens first.
+**Tab order is Plan · Deliver · All Orders · Settings** (founder, 2026-12-12:
+plan first, then deliver — the order the day runs in).
 The old Dashboard and Production screens still open from links at the bottom
 of Plan (with "← Back to Plan"), until the team is happy to remove them.
 
