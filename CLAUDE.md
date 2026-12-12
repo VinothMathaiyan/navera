@@ -1088,9 +1088,11 @@ purpose; only cost goes here.
   turn off, never delete, same as Communities). Managed under Settings →
   Suppliers (`app/admin/Suppliers.js`, cloned from `Areas.js`).
   `batches.supplier_id` is NOT NULL with an `on delete restrict` FK, so a rename
-  shows on every past batch. Backfill: the 9 bought batches → "Other", the 17
-  made batches → "Own milk source" (both placeholder names for the founder to
-  rename). The old free-text `batches.supplier` column is no longer written.
+  shows on every past batch. Suppliers are where the **milk** (or ready-made
+  paneer) is bought: Koli Society, Raga Society, Valavanur Society, Other —
+  the founder's Excel "Lists" sheet, same order. Each imported batch carries its
+  tracker column F supplier (Koli 1-3,5-9,11; Raga 4; Valavanur 10,12-17;
+  Other 18-24 and the 1 Dec / 11 Dec batches). The old free-text `batches.supplier` column is no longer written.
 - **Bought batches are entered as kg × rate per kg**; the form shows the
   worked-out total and saves it as `total_cost` (there is no rate column — the
   row shows total and ₹/kg). Made batches show the total and ₹/kg from milk and
