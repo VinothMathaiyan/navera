@@ -31,7 +31,7 @@ export default function DeleteAccountPage() {
 
         <section>
           <h2>Option 1: In the app</h2>
-          <p>Open the Navera Fresh app → Profile → Delete account.</p>
+          <p>Open the Navera Fresh app → Account → Delete account.</p>
         </section>
 
         <section>

@@ -127,7 +127,7 @@ export default function PrivacyPage() {
 
         <section>
           <h2>Deleting your account</h2>
-          <p>In the app: Profile → Delete account.</p>
+          <p>In the app: Account → Delete account.</p>
           <p>
             Or ask us here:{" "}
             <Link href="/delete-account">naverafresh.in/delete-account</Link>

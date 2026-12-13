@@ -8,7 +8,7 @@
 
 import { rpc } from "../../lib/db";
 
-const WA_FALLBACK = "919843327406";
+const WA_FALLBACK = "916385911104";
 
 export async function getWaNumber() {
   try {
