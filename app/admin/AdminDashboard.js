@@ -20,6 +20,7 @@ import Suppliers from "./Suppliers";
 import Production from "./Production";
 import AllOrders from "./AllOrders";
 import Deliver from "./Deliver";
+import { RemindDialog, RemindersPanel } from "./Reminders";
 import Plan from "./Plan";
 import Pnl from "./Pnl";
 import Customers from "./Customers";
@@ -206,6 +207,44 @@ export default function AdminDashboard() {
     setOrders([]);
     setDate(null);
   }, []);
+
+  /* ------------------------------------------------ reminders */
+
+  // Open reminders, re-read every minute so all three phones see the same
+  // list and "due" ticks over without a refresh (2026-12-13).
+  const [reminders, setReminders] = useState([]);
+  const [nowTick, setNowTick] = useState(() => new Date());
+  const [remindOrder, setRemindOrder] = useState(null);
+  const [remindMsg, setRemindMsg] = useState(null);
+  const loadReminders = useCallback(async () => {
+    if (!session) return;
+    try {
+      const rows = await db(`reminders?done_at=is.null&select=*,order:orders(${ORDER_SELECT})&order=due_at`);
+      setReminders(rows ?? []);
+      setNowTick(new Date());
+    } catch (e) {
+      if (e instanceof SessionExpired) dropToLogin();
+    }
+  }, [session, dropToLogin]);
+  useEffect(() => {
+    if (!session) return undefined;
+    loadReminders();
+    const id = setInterval(loadReminders, 60000);
+    return () => clearInterval(id);
+  }, [session, loadReminders]);
+  const dueCount = reminders.filter((r) => new Date(r.due_at).getTime() <= nowTick.getTime()).length;
+  const tz = settings?.timezone || "Asia/Kolkata";
+  const remindersPanel = (
+    <RemindersPanel
+      reminders={reminders}
+      now={nowTick}
+      tz={tz}
+      dayLabel={shortDate}
+      doneBy={session?.email}
+      onChanged={loadReminders}
+      onExpired={dropToLogin}
+    />
+  );
 
   /* ------------------------------------------------ reference data */
 
@@ -465,6 +504,11 @@ export default function AdminDashboard() {
           onClick={() => setView("deliver")}
         >
           Deliver
+          {dueCount > 0 && (
+            <span className="ad-tab-badge" aria-label={`${dueCount} reminder${dueCount === 1 ? "" : "s"} due`}>
+              {dueCount}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -523,6 +567,7 @@ export default function AdminDashboard() {
       ) : view === "plan" ? (
         <div className="ad-wrap is-narrow">
           {error && <div className="ad-err">{error}</div>}
+          {remindersPanel}
           <Plan
             settings={settings}
             today={today}
@@ -561,13 +606,31 @@ export default function AdminDashboard() {
       ) : view === "deliver" ? (
         <div className="ad-wrap is-narrow">
           {error && <div className="ad-err">{error}</div>}
+          {remindersPanel}
+          {remindMsg && <p className="ad-rm-msg" role="status">{remindMsg}</p>}
           <Deliver
             orders={allOrders}
             settings={settings}
             today={today}
             onRefresh={reloadAll}
             onExpired={dropToLogin}
+            onRemind={setRemindOrder}
           />
+          {remindOrder && (
+            <RemindDialog
+              order={remindOrder}
+              tz={tz}
+              today={today}
+              createdBy={session?.email}
+              onClose={() => setRemindOrder(null)}
+              onSaved={async (text) => {
+                setRemindOrder(null);
+                setRemindMsg(text);
+                setTimeout(() => setRemindMsg(null), 8000);
+                await loadReminders();
+              }}
+            />
+          )}
         </div>
       ) : view === "all" ? (
         <div className="ad-wrap">

@@ -107,7 +107,7 @@ function ScanDialog({ order, onPaid, onClose }) {
   );
 }
 
-function OrderRow({ order, busy, onAct, onScan }) {
+function OrderRow({ order, busy, onAct, onScan, onRemind }) {
   const c = order.customer ?? {};
   const kind = rowKind(order);
   const delivered = order.status === "delivered";
@@ -154,12 +154,17 @@ function OrderRow({ order, busy, onAct, onScan }) {
             </button>
           )
         )}
+        {onRemind && (
+          <button type="button" className="ad-dl-btn ad-dl-remind" onClick={() => onRemind(order)}>
+            Remind us…
+          </button>
+        )}
       </div>
     </li>
   );
 }
 
-export default function Deliver({ orders, settings, today, onRefresh, onExpired }) {
+export default function Deliver({ orders, settings, today, onRefresh, onExpired, onRemind }) {
   const [mode, setMode] = useState("round");
   const [date, setDate] = useState(today);
   const [area, setArea] = useState("");
@@ -354,7 +359,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired 
                   </div>
                   <ul className="ad-dl-list">
                     {b.orders.map((o) => (
-                      <OrderRow key={o.id} order={o} busy={busy} onAct={act} onScan={setScanFor} />
+                      <OrderRow key={o.id} order={o} busy={busy} onAct={act} onScan={setScanFor} onRemind={onRemind} />
                     ))}
                   </ul>
                 </div>
@@ -373,7 +378,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired 
                   {openDone[c.name] && (
                     <ul className="ad-dl-list">
                       {c.done.map((o) => (
-                        <OrderRow key={o.id} order={o} busy={busy} onAct={act} onScan={setScanFor} />
+                        <OrderRow key={o.id} order={o} busy={busy} onAct={act} onScan={setScanFor} onRemind={onRemind} />
                       ))}
                     </ul>
                   )}

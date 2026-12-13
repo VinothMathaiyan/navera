@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
-import { EXPENSE_CATEGORIES, batchDay, batchTotal, computePnl, monthRange, recentMonths } from "./pnl";
+import { EXPENSE_CATEGORIES, batchDay, batchTotal, computePnl, monthRange, recentMonths } from "./pnl-maths";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;

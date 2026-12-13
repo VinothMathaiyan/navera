@@ -1054,7 +1054,7 @@ regulars who have gone quiet.
   Each row: Call link and a **WhatsApp nudge** (plain `wa.me` anchor, nothing
   written; text in `nudgeText`, no day or time promised).
 
-#### P&L (`app/admin/Pnl.js`, `pnl.js`) — added 2026-12-12
+#### P&L (`app/admin/Pnl.js`, `pnl-maths.js`) — added 2026-12-12
 
 Founder request: monthly profit and loss inside the admin. It is the third
 switch on All Orders (Orders | Customers | P&L). The production science
@@ -1114,6 +1114,31 @@ purpose; only cost goes here.
   bought from "Other", ₹36,568 in all), note "Imported from the Excel
   production tracker", `tracker_batch_no` set. No transport or wage amounts
   were given, so none were entered.
+
+#### Reminders (`app/admin/Reminders.js`, `reminder-rules.js`) — added 2026-12-13
+
+Founder request: nudges the team sets for itself on the round ("not home, try
+again at 8", "left with B-block security", "pay later, follow up"). Step 1 of
+two; step 2 (agreed, not built) is a web-push notification at the due time
+to all three Android phones via a scheduled job.
+
+- **`reminders` table**: `order_id` (FK, `on delete cascade` — a deleted order
+  takes its reminders), `kind` (retry / collect / payment / other), `place`
+  (where a collect order was left), `note`, `due_at`, `created_by`,
+  `done_at` / `done_by`. RLS `is_admin()`, nothing granted to anon/public.
+- **Remind us…** on every Deliver row opens the form: kind chips, quick times
+  (In 30 min / In 1 hour / Today 7–9 PM if still ahead / Tomorrow 9 AM / Pick a
+  time), team note. "Left for collection" requires "Left with". Times are built
+  in `settings.timezone` (`zonedDate`), never the browser's zone.
+- **The list sits at the top of Plan and Deliver**, re-read every 60 s; due
+  ones first, "coming up" folded. The Deliver tab shows a red count of due
+  reminders. Each item: WhatsApp (plain `wa.me` anchor, nothing written;
+  wording in `reminderMessage`, no time promised, no link), Call, +30 min,
+  Done — the last two with Undo.
+- **The pure modules are `pnl-maths.js` and `reminder-rules.js`**, renamed
+  2026-12-13 from `pnl.js` / `reminders.js`: names differing only in case from
+  `Pnl.js` / `Reminders.js` made webpack warn and would break on a
+  case-insensitive checkout.
 
 #### All Orders column sorting — added 2026-11-30
 

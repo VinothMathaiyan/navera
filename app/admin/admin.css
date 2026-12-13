@@ -2439,3 +2439,43 @@
 .ad-pnl-total b { font-size: 17px; }
 .ad-pnl-form .ad-fieldnote { display: block; }
 .ad-fieldnote.is-err { color: var(--danger); font-weight: 600; }
+
+/* Reminders (2026-12-13): list at the top of Plan / Deliver, form from a Deliver row. */
+.ad-rm {
+  margin: 0 0 18px;
+  padding: 14px;
+  background: var(--card);
+  border: 1.5px solid var(--mustard-dk);
+  border-radius: var(--r);
+}
+.ad-rm-head .ad-h { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.ad-rm-count {
+  font-size: 13px; font-weight: 700; color: #fff; background: var(--danger);
+  border-radius: 999px; padding: 2px 9px;
+}
+.ad-rm-list { list-style: none; margin: 0; padding: 0; }
+.ad-rm-item { padding: 12px 0; border-top: 1px solid var(--line, #e4dfd2); }
+.ad-rm-item:first-child { border-top: 0; }
+.ad-rm-item.is-due { }
+.ad-rm-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 700; }
+.ad-rm-kind { color: var(--cocoa); text-transform: uppercase; letter-spacing: 0.03em; }
+.ad-rm-when { color: var(--green); }
+.ad-rm-item.is-due .ad-rm-when { color: var(--danger); }
+.ad-rm-who { margin-top: 4px; font-size: 15.5px; color: var(--green-deep); }
+.ad-rm-meta { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+.ad-rm-note { font-size: 14px; margin-top: 4px; color: var(--cocoa); }
+.ad-rm-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ad-rm-acts .ad-dl-btn { text-decoration: none; }
+.ad-rm-msg { margin: 10px 0 0; font-size: 14px; color: var(--green-deep); }
+.ad-rm-set { border: 0; margin: 12px 0 0; padding: 0; }
+.ad-rm-set legend { font-size: 13px; font-weight: 700; color: var(--green-deep); margin-bottom: 6px; padding: 0; }
+.ad-rm-dialog .field { margin-top: 12px; }
+.ad-rm-formacts { display: flex; gap: 10px; margin-top: 16px; }
+.ad-rm-formacts > * { flex: 1 1 0; min-height: 48px; }
+.ad-tab-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px;
+  border-radius: 999px; background: var(--danger); color: #fff;
+  font-size: 12px; font-weight: 700;
+}
+.ad-dl-remind { flex-basis: 100%; }
