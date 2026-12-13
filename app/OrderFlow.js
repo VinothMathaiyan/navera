@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { rpc } from "../lib/db";
 import Masthead from "./Masthead";
+import FooterLinks from "./FooterLinks";
 import {
   DOW,
   DOW_LONG,
@@ -759,6 +760,7 @@ export default function OrderFlow({ info, loadError }) {
             <NewTabNote />
           </a>
           <p className="fssai">FSSAI Lic. No. 22426358000260</p>
+          <FooterLinks />
         </div>
       </div>
     </main>

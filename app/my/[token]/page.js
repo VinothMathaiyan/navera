@@ -14,6 +14,7 @@ import Link from "next/link";
 import AccountLink from "./AccountLink";
 import { rpc } from "../../../lib/db";
 import Masthead from "../../Masthead";
+import FooterLinks from "../../FooterLinks";
 import {
   DOW_LONG,
   clock,
@@ -136,6 +137,7 @@ export default async function MyNaveraPage({ params, searchParams }) {
             </a>
           </div>
           <p className="fssai my-fssai">FSSAI Lic. No. 22426358000260</p>
+          <FooterLinks />
         </div>
       </main>
     );
@@ -281,6 +283,7 @@ export default async function MyNaveraPage({ params, searchParams }) {
           Orders close at {clock(me.cutoff_time)} the day before delivery.
         </p>
         <p className="fssai my-fssai">FSSAI Lic. No. 22426358000260</p>
+        <FooterLinks />
       </div>
     </main>
   );

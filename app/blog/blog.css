@@ -196,3 +196,14 @@
   color: var(--muted);
 }
 .bl-article .bl-signoff strong { color: var(--ink); }
+
+/* ---------------- privacy and delete-account ----------------
+   Plain text pages that reuse the article column. Only lists, the date line
+   and inline links need anything of their own. */
+
+.bl-legal section { margin-top: 30px; }
+.bl-legal ul { margin: 0 0 14px; padding-left: 22px; }
+.bl-legal li { margin-bottom: 8px; }
+.bl-legal a:not(.bl-btn) { color: var(--green); font-weight: 600; overflow-wrap: anywhere; }
+.bl-legal .bl-updated { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.bl-legal .bl-after-btn { margin-top: 14px; }

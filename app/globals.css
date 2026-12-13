@@ -778,6 +778,25 @@ button, input, select { font: inherit; color: inherit; }
 }
 .foot .fssai { margin-top: 16px; font-size: 12px; color: var(--muted); }
 
+/* Privacy and Delete account, beside the licence line on every customer page.
+   Small text, but each link is still a 44px tap target, like the rest of the
+   site. --muted on cream is 5.4:1. */
+.legal-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 2px;
+}
+.legal-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.legal-links a:hover { color: var(--green); }
+
 /* ---------------- confirmation / the private page ----------------
 
    The confirmation used to be React state on the order page; it now lives at
