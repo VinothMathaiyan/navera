@@ -1,4 +1,5 @@
 import Masthead from "../Masthead";
+import FooterLinks from "../FooterLinks";
 import { newTab, waLink } from "./whatsapp";
 
 // The frame every blog page shares: the Navera mark, a centred column, and the
@@ -21,6 +22,7 @@ export default function Shell({ waNumber, children }) {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
           <p className="fssai">FSSAI Lic. No. 22426358000260</p>
+          <FooterLinks />
         </div>
       </div>
     </main>

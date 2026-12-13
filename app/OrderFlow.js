@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { rpc } from "../lib/db";
 import Masthead from "./Masthead";
+import FooterLinks from "./FooterLinks";
 import {
   DOW,
   DOW_LONG,
@@ -223,7 +224,7 @@ export default function OrderFlow({ info, loadError }) {
   const ready = missing.length === 0;
 
   const waLink = (text) =>
-    `https://wa.me/${info?.whatsapp_number ?? "919843327406"}?text=${encodeURIComponent(text)}`;
+    `https://wa.me/${info?.whatsapp_number ?? "916385911104"}?text=${encodeURIComponent(text)}`;
 
   async function submit() {
     setBusy(true);
@@ -759,6 +760,7 @@ export default function OrderFlow({ info, loadError }) {
             <NewTabNote />
           </a>
           <p className="fssai">FSSAI Lic. No. 22426358000260</p>
+          <FooterLinks />
         </div>
       </div>
     </main>

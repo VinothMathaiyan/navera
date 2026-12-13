@@ -14,6 +14,7 @@ import Link from "next/link";
 import AccountLink from "./AccountLink";
 import { rpc } from "../../../lib/db";
 import Masthead from "../../Masthead";
+import FooterLinks from "../../FooterLinks";
 import {
   DOW_LONG,
   clock,
@@ -39,7 +40,7 @@ export const metadata = {
   referrer: "no-referrer",
 };
 
-const WA_FALLBACK = "919843327406";
+const WA_FALLBACK = "916385911104";
 const waLink = (number, text) =>
   `https://wa.me/${number || WA_FALLBACK}?text=${encodeURIComponent(text)}`;
 const newTab = { target: "_blank", rel: "noopener noreferrer" };
@@ -136,6 +137,7 @@ export default async function MyNaveraPage({ params, searchParams }) {
             </a>
           </div>
           <p className="fssai my-fssai">FSSAI Lic. No. 22426358000260</p>
+          <FooterLinks />
         </div>
       </main>
     );
@@ -281,6 +283,7 @@ export default async function MyNaveraPage({ params, searchParams }) {
           Orders close at {clock(me.cutoff_time)} the day before delivery.
         </p>
         <p className="fssai my-fssai">FSSAI Lic. No. 22426358000260</p>
+        <FooterLinks />
       </div>
     </main>
   );
