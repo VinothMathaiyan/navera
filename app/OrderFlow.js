@@ -224,7 +224,7 @@ export default function OrderFlow({ info, loadError }) {
   const ready = missing.length === 0;
 
   const waLink = (text) =>
-    `https://wa.me/${info?.whatsapp_number ?? "919843327406"}?text=${encodeURIComponent(text)}`;
+    `https://wa.me/${info?.whatsapp_number ?? "916385911104"}?text=${encodeURIComponent(text)}`;
 
   async function submit() {
     setBusy(true);

@@ -40,7 +40,7 @@ export const metadata = {
   referrer: "no-referrer",
 };
 
-const WA_FALLBACK = "919843327406";
+const WA_FALLBACK = "916385911104";
 const waLink = (number, text) =>
   `https://wa.me/${number || WA_FALLBACK}?text=${encodeURIComponent(text)}`;
 const newTab = { target: "_blank", rel: "noopener noreferrer" };
