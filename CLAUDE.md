@@ -1140,6 +1140,28 @@ to all three Android phones via a scheduled job.
   `Pnl.js` / `Reminders.js` made webpack warn and would break on a
   case-insensitive checkout.
 
+#### Review fixes — 2026-12-14
+
+From an outside UX review the founder had run; the founder chose to keep the
+admin simple (no per-person logins or assignment, no layout change, a month's
+trial first). Five small fixes only:
+
+- **Deliver → "Needs attention"**: orders dated before yesterday that are not
+  delivered or cancelled, oldest first, folded by default, each row showing
+  "For Fri 4 Dec · NAV-xxx" and the normal one-tap actions. The day chips only
+  reach yesterday, so these used to vanish from the round. 19 such orders were
+  live (Sep–Dec, mostly already paid); the founder is reconciling them by hand.
+- **P&L draws nothing until batches, expenses and rates have all loaded**
+  (gate on `rates`). Before, profit briefly read as the whole of sales (100%).
+- **Money panel splits pending** into "Delivered, still to collect" and "Not
+  delivered yet", and the unpaid count carries a customer count
+  (`pendingDelivered`, `pendingDeliveredCount`, `pendingCustomers` from
+  `computeMoney`).
+- **WhatsApp entry refuses a number not starting 6–9** before any lookup —
+  the same `^[6-9][0-9]{9}$` rule `place_order` uses (all 63 saved customers
+  already match).
+- All Orders note no longer points at the retired Dashboard tab.
+
 #### All Orders column sorting — added 2026-11-30
 
 Every heading sorts its column; a second tap reverses it. The logic is in

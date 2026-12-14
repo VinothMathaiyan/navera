@@ -682,7 +682,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
           </div>
           <div className="ad-money-fig">
             <div className="n">{money.pendingCount}</div>
-            <div className="l">order{money.pendingCount === 1 ? "" : "s"} unpaid</div>
+            <div className="l">order{money.pendingCount === 1 ? "" : "s"} unpaid · {money.pendingCustomers} customer{money.pendingCustomers === 1 ? "" : "s"}</div>
           </div>
           <div className="ad-money-fig">
             <div className="n">
@@ -695,6 +695,18 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
             </div>
           </div>
         </div>
+        {money.pendingCount > 0 && (
+          <p className="ad-money-split">
+            Delivered, still to collect: <strong>{rupees(money.pendingDelivered)}</strong> ({money.pendingDeliveredCount}{" "}
+            order{money.pendingDeliveredCount === 1 ? "" : "s"})
+            {money.pendingCount > money.pendingDeliveredCount && (
+              <>
+                {" "}· Not delivered yet: <strong>{rupees(money.outstanding - money.pendingDelivered)}</strong> (
+                {money.pendingCount - money.pendingDeliveredCount})
+              </>
+            )}
+          </p>
+        )}
 
         {/* Revenue. Every figure here excludes samples, and the blended
             price is the reason: dividing sales revenue by paneer that
@@ -754,7 +766,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
         Every order ever placed, across every delivery date — the record of
         what happened, not the tonight&apos;s-batch view. Pick a status or a
         payment in the table and it asks you to confirm before saving. To cancel an order or
-        send a WhatsApp message, use the Dashboard tab.
+        set a reminder, use Plan or Deliver.
       </p>
 
       <div className="ad-datequick" role="group" aria-label="Delivery date">

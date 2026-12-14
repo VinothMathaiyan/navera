@@ -107,7 +107,14 @@ function ScanDialog({ order, onPaid, onClose }) {
   );
 }
 
-function OrderRow({ order, busy, onAct, onScan, onRemind }) {
+// "Fri 5 Dec" for an order still open from an earlier day.
+function earlierDay(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
   const c = order.customer ?? {};
   const kind = rowKind(order);
   const delivered = order.status === "delivered";
@@ -117,6 +124,11 @@ function OrderRow({ order, busy, onAct, onScan, onRemind }) {
         <div className="ad-dl-name">
           <strong>{c.flat || "—"}</strong> · {c.name ?? "—"}
         </div>
+        {showDate && (
+          <div className="ad-dl-meta">
+            <strong>For {earlierDay(order.delivery_date)}</strong> · {order.reference}
+          </div>
+        )}
         <div className="ad-dl-meta">
           {packText(order.items) || "no packs"} ·{" "}
           {order.order_type === "sample" ? "Sample" : rupees(amountOf(order))}
@@ -177,6 +189,18 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
 
   const round = useMemo(() => buildRound(orders, date), [orders, date]);
   const collect = useMemo(() => buildCollect(orders), [orders]);
+  // Needs attention (2026-12-14): orders from before yesterday still not
+  // marked delivered. The day chips only reach yesterday, so without this an
+  // order left open last week vanished from the round for good. It stays here
+  // until someone marks it delivered or cancels it.
+  const overdue = useMemo(
+    () =>
+      (orders ?? [])
+        .filter((o) => o.delivery_date < addDays(today, -1) && o.status !== "delivered" && o.status !== "cancelled")
+        .sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)),
+    [orders, today]
+  );
+  const [openOverdue, setOpenOverdue] = useState(false);
   const activeArea = round.communities.some((c) => c.name === area) ? area : "";
   const shownCommunities = activeArea
     ? round.communities.filter((c) => c.name === activeArea)
@@ -283,6 +307,30 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
 
       {mode === "round" ? (
         <>
+          {overdue.length > 0 && (
+            <div className="ad-dl-attn">
+              <button
+                type="button"
+                className="ad-dl-done-t"
+                aria-expanded={openOverdue}
+                onClick={() => setOpenOverdue((v) => !v)}
+              >
+                {openOverdue ? "▾" : "▸"} Needs attention · {overdue.length} earlier order{overdue.length === 1 ? "" : "s"} not marked delivered
+              </button>
+              {openOverdue && (
+                <>
+                  <p className="ad-note">
+                    If it was handed over, mark it here. If it was never delivered, cancel it from Plan.
+                  </p>
+                  <ul className="ad-dl-list">
+                    {overdue.map((o) => (
+                      <OrderRow key={o.id} order={o} busy={busy} onAct={act} onScan={setScanFor} onRemind={onRemind} showDate />
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
           <div className="ad-datequick-row ad-dl-days" role="group" aria-label="Delivery date">
             {dayChoices.map((d) => (
               <button

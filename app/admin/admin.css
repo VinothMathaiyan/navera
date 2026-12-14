@@ -2479,3 +2479,15 @@
   font-size: 12px; font-weight: 700;
 }
 .ad-dl-remind { flex-basis: 100%; }
+
+/* Money panel: pending split into delivered vs not yet delivered (2026-12-14). */
+.ad-money-split { margin: 8px 0 0; font-size: 14px; color: var(--green-deep); }
+/* Deliver: earlier orders still open (2026-12-14). */
+.ad-dl-attn {
+  margin: 0 0 14px;
+  padding: 4px 12px 8px;
+  border: 1.5px solid var(--danger);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.ad-dl-attn .ad-dl-done-t { color: var(--danger); width: 100%; text-align: left; }

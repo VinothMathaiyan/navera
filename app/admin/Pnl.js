@@ -273,6 +273,27 @@ export default function Pnl({ orders, today, onExpired }) {
     rates &&
     RATE_KEYS.some((k) => Number(rateDraft[k]) !== Number(rates[k] ?? 0));
 
+  // No figures until batches, expenses and rates have all arrived: drawn
+  // earlier, profit reads as the whole of sales (100%) for a moment, which is
+  // exactly the number someone glances at and walks away with.
+  if (!rates) {
+    return (
+      <section className="ad-section ad-pnl">
+        <div className="ad-orders-head">
+          <h2 className="ad-h">Profit &amp; loss</h2>
+          <button type="button" className="ad-refresh" onClick={load} disabled={loading}>
+            {loading ? "Loading…" : "Try again"}
+          </button>
+        </div>
+        {msg && !msg.ok ? (
+          <div className="ad-err">Could not load the costs: {msg.text}</div>
+        ) : (
+          <div className="ad-empty">Loading batches and costs…</div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="ad-section ad-pnl">
       <div className="ad-orders-head">

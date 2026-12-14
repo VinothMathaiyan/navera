@@ -1123,7 +1123,9 @@ function ManualEntry({
   // The speed of this screen lives here: the moment the tenth digit lands we
   // already know whether the other four fields are needed.
   useEffect(() => {
-    if (phone.length !== 10) {
+    // A mobile number in India starts 6–9, the same rule place_order uses.
+    // "0000000000" used to sail through to the new-customer form.
+    if (phone.length !== 10 || !/^[6-9]/.test(phone)) {
       setLookup({ state: "idle", customer: null });
       return;
     }
@@ -1270,7 +1272,7 @@ function ManualEntry({
 
   const known = lookup.state === "found";
   const ready =
-    phone.length === 10 &&
+    /^[6-9]\d{9}$/.test(phone) &&
     (known || lookup.state === "new") &&
     name.trim() &&
     areaId &&
@@ -1543,6 +1545,9 @@ function ManualEntry({
             />
           </div>
 
+          {phone.length === 10 && !/^[6-9]/.test(phone) && (
+            <div className="ad-err" role="alert">That doesn&apos;t look like a mobile number. It should start with 6, 7, 8 or 9.</div>
+          )}
           {lookup.state === "searching" && <div className="ad-lookup">Looking up…</div>}
 
           {lookup.state === "error" && (

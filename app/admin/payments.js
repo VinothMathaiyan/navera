@@ -155,6 +155,12 @@ export function computeMoney(orders, todayISO) {
 
     outstanding,
     pendingCount: pending.length,
+    // Split of the same pending orders: handed over and still owing, versus
+    // not delivered yet (2026-12-14, so the three "unpaid" figures across the
+    // admin can be reconciled at a glance).
+    pendingDelivered: pending.filter((o) => o.status === "delivered").reduce((s, o) => s + num(o.total), 0),
+    pendingDeliveredCount: pending.filter((o) => o.status === "delivered").length,
+    pendingCustomers: new Set(pending.map((o) => o.customer?.id ?? o.customer_id ?? o.customer?.phone ?? o.id)).size,
     oldestPending: oldest, // { days, reference, id } or null
 
     billed,
