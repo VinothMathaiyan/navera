@@ -21,6 +21,7 @@
 import { useMemo, useState } from "react";
 import { adminRpc, db, SessionExpired } from "../../lib/admin";
 import { buildProductionSummary, STATUS_LABEL } from "./production-summary";
+import { startBatch as startBatchWrites, undoStart } from "./start-batch";
 import {
   OTHER_AREA,
   OTHER_BLOCK,
@@ -264,31 +265,22 @@ export default function Plan({
     }
   }
 
-  // Same write as the Production tab's Start: every still-confirmed order for
-  // that delivery date → preparing. The ids that actually moved are kept so
-  // Undo puts back exactly those and nothing else.
+  // Same writes as the Production tab's Start (./start-batch.js): every
+  // still-confirmed order for that delivery date → preparing, and sourced_at
+  // stamped on those still without one, so the app's tracker shows "Milk
+  // sourced". Milk-to-buy is unchanged by the stamp (status alone counts).
+  // Undo puts back exactly what this Start changed.
   function startBatch(d) {
     run(async () => {
-      const changed = await db(`orders?delivery_date=eq.${d}&status=eq.confirmed`, {
-        method: "PATCH",
-        body: { status: "preparing" },
-        prefer: "return=representation",
-      });
-      const ids = (changed ?? []).map((o) => o.id);
-      setLastBulk(ids.length ? { date: d, ids } : null);
+      const b = await startBatchWrites(db, d);
+      setLastBulk(b.ids.length ? b : null);
     });
   }
   function undoBulk() {
     const b = lastBulk;
     if (!b) return;
     setLastBulk(null);
-    run(async () => {
-      await db(`orders?id=in.(${b.ids.map((i) => `"${i}"`).join(",")})`, {
-        method: "PATCH",
-        body: { status: "confirmed" },
-        prefer: "return=minimal",
-      });
-    });
+    run(() => undoStart(db, b));
   }
 
   // Cancel keeps the order (2026-12-16 on this tab). Money only moves inside

@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import { buildProductionSummary } from "./production-summary";
+import { startBatch as startBatchWrites, undoStart } from "./start-batch";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -48,13 +49,10 @@ export default function Production({ orders, settings, dates, today, onChanged, 
   // client-side loop.
   function markPreparing(date) {
     setBusyDate(date);
+    // Also stamps sourced_at (2026-12-16) — see ./start-batch.js.
     run(async () => {
-      const changed = await db(
-        `orders?delivery_date=eq.${date}&status=eq.confirmed`,
-        { method: "PATCH", body: { status: "preparing" }, prefer: "return=representation" }
-      );
-      const ids = (changed ?? []).map((o) => o.id);
-      setLastBulk(ids.length ? { date, ids } : null);
+      const b = await startBatchWrites(db, date);
+      setLastBulk(b.ids.length ? b : null);
     });
   }
 
@@ -62,12 +60,7 @@ export default function Production({ orders, settings, dates, today, onChanged, 
     if (!lastBulk) return;
     setBusyDate(lastBulk.date);
     run(async () => {
-      const list = lastBulk.ids.map((id) => `"${id}"`).join(",");
-      await db(`orders?id=in.(${list})`, {
-        method: "PATCH",
-        body: { status: "confirmed" },
-        prefer: "return=minimal",
-      });
+      await undoStart(db, lastBulk);
       setLastBulk(null);
     });
   }

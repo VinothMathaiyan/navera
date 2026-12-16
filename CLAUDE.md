@@ -752,11 +752,15 @@ jobs is what made it unpredictable.
 
   **`sourced_at` is not part of this rule.** The old `feat/admin-round-1`
   branch took "milk sourced" orders out of milk to buy; that was **not**
-  ported to the new layout (2026-12-16), because Plan's **Start batch**
-  already marks the milk as bought (confirmed → preparing, which also stamps
-  `prepared_at`). Nothing in the admin writes `sourced_at`. If the app's
-  tracker needs that step, settle it with the founder first — it would change
-  the counting rule. Pinned by `tests/forecast.test.mjs`.
+  ported. Instead (founder decision, 2026-12-16) **Start batch also stamps
+  `sourced_at`** on the orders it moves to preparing, only where it is still
+  empty, so the customer app's tracker shows "Milk sourced". The milk-to-buy
+  figures do not change: Start already takes those orders out by moving them
+  to `preparing`, and `computeForecast` never reads `sourced_at`. Both Start
+  buttons (Plan and the old Production table) go through
+  `app/admin/start-batch.js`; Undo puts the status back and clears
+  `sourced_at` only on the orders that Start stamped. Pinned by
+  `tests/forecast.test.mjs` and `tests/start-batch.test.mjs`.
 
   **Samples are counted like any other order.** `computeForecast` filters on
   `status` and nothing else, so a `confirmed` sample contributes its grams to
