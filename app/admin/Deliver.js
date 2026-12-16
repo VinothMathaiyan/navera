@@ -20,10 +20,21 @@ import {
   buildCollect,
   buildRound,
   packText,
-  reminderText,
   rowKind,
 } from "./deliver-round";
 import { PAY_PHONE, PAYEE_NAME, QR_IMAGE, UPI_ID } from "./upi";
+import {
+  DEFAULT_REMINDER_TEMPLATE,
+  FILL_INS,
+  REMINDER_MAX,
+  fillReminder,
+  fillValues,
+  insertAt,
+  sendQueue,
+  stepText,
+  templateOf,
+  waLink,
+} from "./reminder-template";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -114,6 +125,142 @@ function earlierDay(iso) {
   return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/* The team's one pay-later message (2026-12-17). Collapsed by default; "Edit
+   message" opens a textarea with fill-in chips, a live preview for the first
+   person in the list, Save (settings.payment_reminder_template) and Reset to
+   default (null). Every admin sees the same saved message. */
+function ReminderBox({ settings, first, dayLabel, onSaved, onExpired }) {
+  const saved = templateOf(settings);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null); // { ok, text }
+  const areaRef = useRef(null);
+  const isDefault = !settings?.payment_reminder_template;
+
+  // Keep the draft in step with what another admin saved, while closed.
+  useEffect(() => {
+    if (!open) setDraft(saved);
+  }, [saved, open]);
+
+  useEffect(() => {
+    if (!status?.ok) return undefined;
+    const t = setTimeout(() => setStatus(null), 3000);
+    return () => clearTimeout(t);
+  }, [status]);
+
+  function chip(key) {
+    const el = areaRef.current;
+    const { text, cursor } = insertAt(draft, el?.selectionStart, el?.selectionEnd, key);
+    setDraft(text);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  async function write(value) {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const rows = await db("settings?id=eq.true&select=*", {
+        method: "PATCH",
+        body: { payment_reminder_template: value },
+        prefer: "return=representation",
+      });
+      if (!rows?.[0]) throw new Error("Nothing was saved. Tap Refresh and try again.");
+      onSaved?.(rows[0]);
+      setDraft(templateOf(rows[0]));
+      setStatus({ ok: true, text: "Saved" });
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setStatus({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const preview = first
+    ? fillReminder(draft, fillValues(first, { dayLabel, upi: UPI_ID, phone: PAY_PHONE }))
+    : null;
+  const tooLong = draft.length > REMINDER_MAX;
+
+  return (
+    <section className="ad-rmsg">
+      <div className="ad-rmsg-head">
+        <h3 className="ad-rmsg-h">Reminder message</h3>
+        <button
+          type="button"
+          className="ad-editlink"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen((o) => !o);
+            setStatus(null);
+          }}
+        >
+          {open ? "Close" : "Edit message"}
+        </button>
+      </div>
+      {!open && (
+        <p className="ad-rmsg-sub">
+          {isDefault ? "Using the standard message." : "Using the team's own message."} Each
+          card&apos;s WhatsApp reminder fills it in for that person.
+        </p>
+      )}
+      {open && (
+        <>
+          <label className="sr-only" htmlFor="ad-rmsg-text">Reminder message</label>
+          <textarea
+            id="ad-rmsg-text"
+            ref={areaRef}
+            className="ad-rmsg-text"
+            rows={7}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <div className="ad-rmsg-meta">
+            <span className={tooLong ? "is-over" : undefined}>
+              {draft.length} / {REMINDER_MAX}
+            </span>
+          </div>
+          <div className="ad-rmsg-chips" role="group" aria-label="Insert a fill-in">
+            {FILL_INS.map((f) => (
+              <button key={f.key} type="button" className="ad-filter" onClick={() => chip(f.key)}>
+                {`{${f.key}}`} <span className="ad-rmsg-chipl">{f.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="ad-rmsg-acts">
+            <button
+              type="button"
+              className="ad-dl-btn is-main"
+              disabled={busy || tooLong || draft.trim() === ""}
+              onClick={() => write(draft === DEFAULT_REMINDER_TEMPLATE ? null : draft)}
+            >
+              {busy ? "Saving…" : "Save"}
+            </button>
+            <button type="button" className="ad-dl-btn" disabled={busy} onClick={() => write(null)}>
+              Reset to default
+            </button>
+          </div>
+          {status && (
+            <p className={"ad-rmsg-status" + (status.ok ? "" : " is-error")} role="status">
+              {status.text}
+            </p>
+          )}
+          <div className="ad-rmsg-prev">
+            <div className="ad-rmsg-prevh">
+              Preview{first ? ` · ${first.name}` : ""}
+            </div>
+            {preview ? <pre className="ad-rmsg-pre">{preview}</pre> : <p className="ad-note">Nobody to collect from right now.</p>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
   const c = order.customer ?? {};
   const kind = rowKind(order);
@@ -176,7 +323,7 @@ function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
   );
 }
 
-export default function Deliver({ orders, settings, today, onRefresh, onExpired, onRemind }) {
+export default function Deliver({ orders, settings, today, onRefresh, onExpired, onRemind, onSettingsSaved }) {
   const [mode, setMode] = useState("round");
   const [date, setDate] = useState(today);
   const [area, setArea] = useState("");
@@ -186,9 +333,35 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
   // { text, revert: [{ ids, body }] } — what the Undo bar puts back.
   const [undo, setUndo] = useState(null);
   const [error, setError] = useState(null);
+  // To collect: who is unticked (everyone is ticked by default), and the
+  // "Send to selected" run — the queue and who was opened last.
+  const [unticked, setUnticked] = useState(() => new Set());
+  const [sendRun, setSendRun] = useState(null); // { queue, index, skipped, away }
+
+  // The step bar shows once the admin is back from WhatsApp (the page becomes
+  // visible or focused again). If WhatsApp never took the screen — a desktop
+  // browser that blocked the tab — it shows after a few seconds anyway.
+  useEffect(() => {
+    if (!sendRun?.away) return undefined;
+    const back = () => {
+      if (document.visibilityState === "visible") setSendRun((r) => r && { ...r, away: false });
+    };
+    const t = setTimeout(back, 4000);
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [sendRun?.away, sendRun?.index]);
 
   const round = useMemo(() => buildRound(orders, date), [orders, date]);
   const collect = useMemo(() => buildCollect(orders), [orders]);
+  // The team's saved message, filled in for one person. Same for the card's
+  // own button, "Send to selected" and Next.
+  const template = templateOf(settings);
+  const msgFor = (p) => fillReminder(template, fillValues(p, { dayLabel: short, upi: UPI_ID, phone: PAY_PHONE }));
   // Needs attention (2026-12-14): orders from before yesterday still not
   // marked delivered. The day chips only reach yesterday, so without this an
   // order left open last week vanished from the round for good. It stays here
@@ -437,15 +610,75 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
         </>
       ) : (
         <>
+          <ReminderBox
+            settings={settings}
+            first={collect[0]}
+            dayLabel={short}
+            onSaved={onSettingsSaved}
+            onExpired={onExpired}
+          />
           <p className="ad-note">
             Delivered orders marked &quot;Pay later&quot;, one card per person, oldest first.
-            The reminder opens WhatsApp with the message ready; nothing is sent until you
+            A reminder opens WhatsApp with the message ready; nothing is sent until you
             press Send there.
           </p>
           {collect.length === 0 && <div className="ad-empty">Nothing to collect. Everyone has paid.</div>}
+          {collect.length > 0 && (() => {
+            const q = sendQueue(collect, unticked);
+            const first = q.send[0];
+            return (
+              <div className="ad-rsend">
+                <label className="ad-bulk-all">
+                  <input
+                    type="checkbox"
+                    checked={unticked.size === 0}
+                    onChange={() =>
+                      setUnticked(unticked.size === 0 ? new Set(collect.map((p) => p.key)) : new Set())
+                    }
+                  />
+                  <span>{unticked.size === 0 ? "All selected" : "Select all"}</span>
+                </label>
+                {first ? (
+                  <a
+                    className="ad-dl-btn is-wa ad-rsend-go"
+                    href={waLink(first.phone, msgFor(first))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setSendRun({ queue: q.send, index: 0, skipped: q.noPhone, away: true })}
+                  >
+                    Send to selected ({q.send.length})
+                  </a>
+                ) : (
+                  <span className="ad-dl-btn ad-rsend-go is-off" aria-disabled="true">
+                    Send to selected (0)
+                  </span>
+                )}
+                {q.noPhone.length > 0 && (
+                  <p className="ad-rsend-skip">
+                    Skipped, no phone number: {q.noPhone.map((p) => p.name).join(", ")}.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           <ul className="ad-dl-list">
             {collect.map((p) => (
               <li key={p.key} className="ad-dl-row ad-dl-person">
+                <label className="ad-rpick">
+                  <input
+                    type="checkbox"
+                    checked={!unticked.has(p.key)}
+                    aria-label={`Include ${p.name} in Send to selected`}
+                    onChange={() =>
+                      setUnticked((cur) => {
+                        const next = new Set(cur);
+                        if (next.has(p.key)) next.delete(p.key);
+                        else next.add(p.key);
+                        return next;
+                      })
+                    }
+                  />
+                </label>
                 <div className="ad-dl-who">
                   <div className="ad-dl-name">
                     <strong>{p.name}</strong> · {rupees(p.total)}
@@ -460,7 +693,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
                   {p.phone && (
                     <a
                       className="ad-dl-btn is-wa"
-                      href={`https://wa.me/91${p.phone}?text=${encodeURIComponent(reminderText(p, short, { phone: PAY_PHONE, upi: UPI_ID }))}`}
+                      href={waLink(p.phone, msgFor(p))}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
@@ -478,6 +711,37 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
             ))}
           </ul>
         </>
+      )}
+
+      {/* "Send to selected": one person at a time. The admin presses Send in
+          WhatsApp, comes back, and this bar offers the next one. Nothing is
+          sent from here; Next is a plain wa.me link like every other. */}
+      {sendRun && !sendRun.away && (
+        <div className="ad-rsend-bar" role="status">
+          <span>{stepText(sendRun.queue, sendRun.index)}</span>
+          <div className="ad-rsend-bar-acts">
+            {sendRun.queue[sendRun.index + 1] ? (
+              <>
+                <a
+                  className="ad-dl-btn is-wa"
+                  href={waLink(sendRun.queue[sendRun.index + 1].phone, msgFor(sendRun.queue[sendRun.index + 1]))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setSendRun((r) => r && { ...r, index: r.index + 1, away: true })}
+                >
+                  Next
+                </a>
+                <button type="button" className="ad-dl-btn" onClick={() => setSendRun(null)}>
+                  Stop
+                </button>
+              </>
+            ) : (
+              <button type="button" className="ad-dl-btn is-main" onClick={() => setSendRun(null)}>
+                Done
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       {scanFor && (
