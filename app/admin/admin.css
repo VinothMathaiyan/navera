@@ -2546,7 +2546,9 @@
   width: 100%;
   margin-top: 8px;
   padding: 10px;
-  font: 16px/1.45 inherit;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.45;
   border: 1.5px solid var(--line);
   border-radius: var(--r-s);
   resize: vertical;
@@ -2566,7 +2568,9 @@
   padding: 10px;
   background: #eef7ee;
   border-radius: var(--r-s);
-  font: 15px/1.45 inherit;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -2604,4 +2608,4 @@
 }
 .ad-rsend-bar > span { flex: 1 1 100%; }
 .ad-rsend-bar-acts { display: flex; gap: 8px; flex: 1 1 100%; }
-.ad-rsend-bar-acts .ad-dl-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.ad-rsend-bar-acts .ad-dl-btn { flex: 1 1 0; width: auto; min-width: 0; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
