@@ -14,11 +14,26 @@
 // the statuses themselves are untouched — this screen just doesn't show them.
 
 import { isCancelled, isPaid, isPending, isSale } from "./payments";
+import { isWalletHeld, isWalletPaid, paymentSentence } from "./order-rules";
 
 export const isDelivered = (o) => o.status === "delivered";
 export const isToDeliver = (o) => !isCancelled(o) && !isDelivered(o);
 
 export const areaOf = (o) => o.customer?.area?.name ?? "";
+
+// "Other" addresses (2026-12-16). A customer outside the listed apartments
+// picks the "Other" community and types an address; the database copies it to
+// orders.delivery_address (_orders_fill_address). Wherever a flat is shown,
+// that address is shown too when it has a value. An order counts as "Other"
+// when its community is called Other or it carries an address of its own.
+export const OTHER_AREA = "Other";
+export const addressOf = (o) => String(o?.delivery_address ?? "").trim();
+export const isOtherOrder = (o) =>
+  areaOf(o).trim().toLowerCase() === OTHER_AREA.toLowerCase() || addressOf(o) !== "";
+// The line under the name: the typed address, or — for an Other order with
+// none — a plain pointer to where it is.
+export const addressLine = (o) =>
+  addressOf(o) || (isOtherOrder(o) ? "Address on WhatsApp" : "");
 
 // "B303" → "B", "h-206" → "H", "C 401" → "C". Anything that does not start
 // with a single letter followed by a number ("Villa2", "Tambaram", "Auditor")
@@ -35,11 +50,22 @@ const byFlat = (a, b) =>
   collator.compare(a.customer?.name ?? "", b.customer?.name ?? "") ||
   collator.compare(a.reference ?? "", b.reference ?? "");
 
-// Money still owed on an order: a sale, not cancelled, payment pending.
-export const owes = (o) => isSale(o) && !isCancelled(o) && isPending(o);
+// Money still owed on an order: a sale, not cancelled, payment pending — and
+// not a wallet order the wallet covers. That one is taken by the database's
+// Delivered trigger, so there is nothing to collect at the door. A wallet-short
+// order (wallet_short) does owe, and gets the normal pay buttons.
+export const owes = (o) => isSale(o) && !isCancelled(o) && isPending(o) && !isWalletHeld(o);
 export const amountOf = (o) => Number(o.total ?? 0);
 
-function blocks(list) {
+function blocks(list, other = false) {
+  // Other addresses have no blocks: one list, by name.
+  if (other) {
+    return list.length
+      ? [{ block: OTHER_BLOCK, orders: [...list].sort((a, b) =>
+          collator.compare(a.customer?.name ?? "", b.customer?.name ?? "") ||
+          collator.compare(a.reference ?? "", b.reference ?? "")) }]
+      : [];
+  }
   const map = new Map();
   for (const o of list) {
     const b = blockOf(o.customer?.flat);
@@ -55,27 +81,32 @@ function blocks(list) {
 
 // One day's round. Communities in name order, each with its still-to-deliver
 // orders grouped by block, its delivered orders (flat order, one list), and
-// the counts the header shows. Orders with no community go under "".
+// the counts the header shows. Orders with no community go under "". Other
+// addresses (isOtherOrder) are their own group, always last, flagged isOther.
+export const communityRank = (name) => (name === OTHER_AREA ? 2 : name === "" ? 1 : 0);
+export const byCommunity = (a, b) => communityRank(a) - communityRank(b) || a.localeCompare(b);
 export function buildRound(orders, date) {
   const day = (orders ?? []).filter((o) => o.delivery_date === date && !isCancelled(o));
   const map = new Map();
   for (const o of day) {
-    const a = areaOf(o);
+    const a = isOtherOrder(o) ? OTHER_AREA : areaOf(o);
     if (!map.has(a)) map.set(a, []);
     map.get(a).push(o);
   }
   const communities = [...map.entries()]
-    .sort((a, b) => (a[0] === "" ? 1 : b[0] === "" ? -1 : a[0].localeCompare(b[0])))
+    .sort((a, b) => byCommunity(a[0], b[0]))
     .map(([name, list]) => {
+      const isOther = name === OTHER_AREA;
       const left = list.filter(isToDeliver);
       const done = list.filter(isDelivered).sort(byFlat);
       return {
         name,
+        isOther,
         total: list.length,
         leftCount: left.length,
         doneCount: done.length,
         toCollect: list.filter(owes).reduce((s, o) => s + amountOf(o), 0),
-        blocks: blocks(left),
+        blocks: blocks(left, isOther),
         done,
       };
     });
@@ -101,9 +132,19 @@ export function packText(items) {
 }
 
 // What a row offers, decided in one place:
-//   "pay"  — a sale still owing: Scan & pay / Cash / Pay later
-//   "done" — nothing to collect (sample, or already paid): just Delivered
-export const rowKind = (o) => (owes(o) ? "pay" : "done");
+//   "pay"    — a sale still owing: Scan & pay / Cash / Pay later
+//   "wallet" — the wallet covers it: "Paid from wallet", just Delivered (the
+//              database's Delivered trigger takes the money)
+//   "done"   — nothing to collect (sample, or already paid): just Delivered
+export const rowKind = (o) => (isWalletHeld(o) ? "wallet" : owes(o) ? "pay" : "done");
+
+// The payment word on a row, after the amount.
+export function payState(o) {
+  if (o?.order_type === "sample") return "Sample";
+  if (isWalletPaid(o) || isWalletHeld(o)) return "Paid from wallet";
+  if (isPaid(o)) return o.payment_method === "cash" ? "Paid (Cash)" : o.payment_method === "upi" ? "Paid (UPI)" : "Paid";
+  return "Pay later";
+}
 
 // "To collect": delivered sales still marked pending — the "I'll pay later"
 // customers. Grouped by phone, because a person owing for two evenings is one
@@ -116,7 +157,7 @@ export function buildCollect(orders) {
     const c = o.customer ?? {};
     const key = c.phone || `order:${o.id}`;
     if (!map.has(key)) {
-      map.set(key, { key, name: c.name ?? "—", phone: c.phone ?? "", flat: c.flat ?? "", area: areaOf(o), orders: [] });
+      map.set(key, { key, name: c.name ?? "—", phone: c.phone ?? "", flat: c.flat ?? "", area: areaOf(o), address: addressLine(o), orders: [] });
     }
     map.get(key).orders.push(o);
   }
@@ -152,4 +193,4 @@ export function reminderText(person, dayLabel, pay = {}) {
   ].join("\n");
 }
 
-export { isPaid };
+export { isPaid, paymentSentence };

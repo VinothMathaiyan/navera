@@ -11,6 +11,7 @@
 // by everything.
 
 import { isSale, paymentChoice, paymentWrite } from "./payments";
+import { isWalletHeld, isWalletPaid } from "./order-rules";
 
 export const BULK_ACTIONS = [
   { key: "delivered", label: "Mark delivered", verb: "mark as delivered", done: "marked delivered" },
@@ -35,6 +36,10 @@ export function planBulk(orders, action) {
       continue;
     }
     if (!isSale(o)) { skip("samples have nothing to collect"); continue; }
+    // Wallet money moves only through the database (2026-12-16): never mark a
+    // wallet order paid or unpaid by hand.
+    if (isWalletPaid(o)) { skip("paid from the wallet"); continue; }
+    if (isWalletHeld(o)) { skip("the wallet pays when delivered"); continue; }
     if (paymentChoice(o) === action) {
       skip(action === "pending" ? "already unpaid" : "already marked that way");
       continue;

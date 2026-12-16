@@ -16,10 +16,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import {
+  addressLine,
   amountOf,
   buildCollect,
   buildRound,
   packText,
+  payState,
   reminderText,
   rowKind,
 } from "./deliver-round";
@@ -52,14 +54,6 @@ function CallLink({ phone, name }) {
       <span className="ad-dl-call-n">{phoneText(phone)}</span>
     </a>
   );
-}
-
-const PAY_LABEL = { upi: "Paid (UPI)", cash: "Paid (Cash)" };
-
-function stateText(o) {
-  if (o.order_type === "sample") return "Sample";
-  if (o.payment_status === "paid") return PAY_LABEL[o.payment_method] ?? "Paid";
-  return "Pay later";
 }
 
 /* Full-screen scanner. Native <dialog>: the page behind can't be tapped and
@@ -118,12 +112,15 @@ function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
   const c = order.customer ?? {};
   const kind = rowKind(order);
   const delivered = order.status === "delivered";
+  const address = addressLine(order);
   return (
     <li className={"ad-dl-row" + (order.order_type === "sample" ? " is-sample" : "")}>
       <div className="ad-dl-who">
         <div className="ad-dl-name">
-          <strong>{c.flat || "—"}</strong> · {c.name ?? "—"}
+          {c.flat ? <><strong>{c.flat}</strong> · </> : address ? null : <><strong>—</strong> · </>}
+          {c.name ?? "—"}
         </div>
+        {address && <div className="ad-dl-addr">{address}</div>}
         {showDate && (
           <div className="ad-dl-meta">
             <strong>For {earlierDay(order.delivery_date)}</strong> · {order.reference}
@@ -133,10 +130,13 @@ function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
           {packText(order.items) || "no packs"} ·{" "}
           {order.order_type === "sample" ? "Sample" : rupees(amountOf(order))}
           {delivered && order.order_type !== "sample" && (
-            <> · <span className="ad-dl-state">{stateText(order)}</span></>
+            <> · <span className="ad-dl-state">{payState(order)}</span></>
           )}
           {delivered && order.order_type === "sample" && (
             <> · <span className="ad-dl-state">Delivered</span></>
+          )}
+          {!delivered && kind === "wallet" && (
+            <> · <span className="ad-dl-state is-wallet">Paid from wallet</span></>
           )}
           {!delivered && kind === "done" && order.order_type !== "sample" && (
             <> · <span className="ad-dl-state">already paid</span></>
@@ -260,6 +260,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
         : { status: "delivered" };
     const name = order.customer?.name ?? order.reference;
     const label =
+      rowKind(order) === "wallet" ? "delivered, paid from wallet" :
       how === "upi" ? "delivered, paid by UPI" :
       how === "cash" ? "delivered, paid in cash" :
       how === "later" ? "delivered, pay later" : "delivered";
@@ -400,11 +401,16 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
                 <p className="ad-dl-alldone">All delivered here.</p>
               )}
 
+              {c.isOther && c.leftCount > 0 && (
+                <p className="ad-note">Outside the apartments. Address under each name; tap Call if it is unclear.</p>
+              )}
               {c.blocks.map((b) => (
                 <div key={b.block} className="ad-dl-block">
-                  <div className="ad-dl-block-h">
-                    {b.block === "Other" ? "Other" : `Block ${b.block}`} · {b.orders.length}
-                  </div>
+                  {!c.isOther && (
+                    <div className="ad-dl-block-h">
+                      {b.block === "Other" ? "Other" : `Block ${b.block}`} · {b.orders.length}
+                    </div>
+                  )}
                   <ul className="ad-dl-list">
                     {b.orders.map((o) => (
                       <OrderRow key={o.id} order={o} busy={busy} onAct={act} onScan={setScanFor} onRemind={onRemind} />
@@ -451,7 +457,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
                     <strong>{p.name}</strong> · {rupees(p.total)}
                   </div>
                   <div className="ad-dl-meta">
-                    {[p.area, p.flat].filter(Boolean).join(", ") || "—"} ·{" "}
+                    {[p.area, p.flat, p.address].filter(Boolean).join(", ") || "—"} ·{" "}
                     {p.orders.map((o) => `${o.reference} (${short(o.delivery_date)})`).join(", ")}
                   </div>
                 </div>

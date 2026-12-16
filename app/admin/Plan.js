@@ -13,12 +13,37 @@
 //   - Add order: the existing ManualEntry form (phone-first, "Already added"
 //     warning), rendered by the parent;
 //   - Edit: the existing EditOrder form, rendered by the parent;
-//   - Cancel: the same delete, with the same two-step wording as the old card.
+//   - Cancel (2026-12-16): admin_cancel_order. The order stays as Cancelled, a
+//     wallet hold is released and a UPI/wallet payment goes back to the wallet.
+//     Restore before the cutoff; Delete for good only for unpaid orders that
+//     never touched the wallet (admin_delete_order). Rules in order-rules.js.
 
 import { useMemo, useState } from "react";
-import { db, SessionExpired } from "../../lib/admin";
+import { adminRpc, db, SessionExpired } from "../../lib/admin";
 import { buildProductionSummary, STATUS_LABEL } from "./production-summary";
-import { OTHER_BLOCK, areaOf, blockOf, packText } from "./deliver-round";
+import {
+  OTHER_AREA,
+  OTHER_BLOCK,
+  addressLine,
+  areaOf,
+  blockOf,
+  byCommunity,
+  isOtherOrder,
+  packText,
+} from "./deliver-round";
+import {
+  canDelete,
+  isWalletHeld,
+  isWalletPaid,
+  isWalletShort,
+  nowInZone,
+  PAYMENT_CHOICE_LABEL,
+  refundOnCancel,
+  restoreCheck,
+  restoreWrite,
+  SOURCE_BADGE,
+} from "./order-rules";
+
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -42,7 +67,10 @@ const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
 
 function payText(o) {
   if (o.order_type === "sample") return "Sample";
+  if (o.status === "cancelled" && refundOnCancel(o) > 0) return `Refunded ${rupees(refundOnCancel(o))} to wallet`;
+  if (isWalletPaid(o)) return "Paid from wallet";
   if (o.payment_status === "paid") return o.payment_method === "cash" ? "Paid (Cash)" : "Paid (UPI)";
+  if (isWalletHeld(o)) return "Wallet";
   return "Unpaid";
 }
 
@@ -51,12 +79,12 @@ function payText(o) {
 function groupDay(list) {
   const byArea = new Map();
   for (const o of list) {
-    const a = areaOf(o);
+    const a = isOtherOrder(o) ? OTHER_AREA : areaOf(o);
     if (!byArea.has(a)) byArea.set(a, []);
     byArea.get(a).push(o);
   }
   return [...byArea.entries()]
-    .sort((a, b) => (a[0] === "" ? 1 : b[0] === "" ? -1 : a[0].localeCompare(b[0])))
+    .sort((a, b) => byCommunity(a[0], b[0]))
     .map(([area, orders]) => ({
       area,
       orders: orders.sort((x, y) => {
@@ -68,33 +96,53 @@ function groupDay(list) {
     }));
 }
 
-function OrderLine({ order, showDate, busy, onEdit, onCancel }) {
+function OrderLine({ order, showDate, busy, settings, onEdit, onCancel, onDelete, onRestore }) {
   const [menu, setMenu] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  // null | "cancel" | "delete" — which two-step question is open.
+  const [confirm, setConfirm] = useState(null);
   const c = order.customer ?? {};
   const cancelled = order.status === "cancelled";
+  const sale = order.order_type !== "sample";
+  const address = addressLine(order);
+  const pay = payText(order);
+  const deletable = canDelete(order);
+  const restore = cancelled
+    ? restoreCheck(order, settings, nowInZone(settings?.timezone ?? "Asia/Kolkata"))
+    : { ok: false, reason: null };
+  const refund = refundOnCancel(order);
+  const close = () => {
+    setConfirm(null);
+    setMenu(false);
+  };
   return (
-    <li className="ad-pl-row">
+    <li className={"ad-pl-row" + (cancelled ? " is-cancelled" : "") + (c.deleted_at ? " is-deleted" : "")}>
       <div className="ad-pl-who">
         <div className="ad-dl-name">
-          <strong>{c.flat || "—"}</strong> · {c.name ?? "—"}
+          {c.flat ? <><strong>{c.flat}</strong> · </> : address ? null : <><strong>—</strong> · </>}
+          {c.name ?? "—"}
         </div>
+        {address && <div className="ad-dl-addr">{address}</div>}
         <div className="ad-dl-meta">
           {showDate && <>{short(order.delivery_date)} · </>}
           {packText(order.items) || "no packs"}
-          {order.order_type !== "sample" && <> · {rupees(order.total ?? 0)}</>}
+          {sale && <> · {rupees(order.total ?? 0)}</>}
         </div>
         <div className="ad-pl-tags">
-          <span className={"ad-pl-tag" + (order.status === "delivered" ? " is-done" : "")}>
+          <span className={"ad-pl-tag" + (order.status === "delivered" ? " is-done" : "") + (cancelled ? " is-cancel" : "")}>
             {STATUS_LABEL[order.status] ?? order.status}
           </span>
-          <span className={"ad-pl-tag" + (payText(order) === "Unpaid" ? " is-owe" : "")}>
-            {payText(order)}
-          </span>
+          <span className={"ad-pl-tag" + (pay === "Unpaid" ? " is-owe" : "")}>{pay}</span>
+          {SOURCE_BADGE[order.source] && (
+            <span className={"ad-pl-tag is-src src-" + order.source}>{SOURCE_BADGE[order.source]}</span>
+          )}
+          {sale && order.payment_choice && (
+            <span className="ad-pl-tag">Chose {PAYMENT_CHOICE_LABEL[order.payment_choice] ?? order.payment_choice}</span>
+          )}
+          {isWalletShort(order) && <span className="ad-pl-tag is-short">Wallet short — collect on delivery</span>}
           {showDate && areaOf(order) && <span className="ad-pl-tag">{areaOf(order)}</span>}
         </div>
       </div>
-      {!cancelled && (
+      {(!cancelled || restore.ok || restore.reason || deletable) && (
         <button
           type="button"
           className="ad-pl-more"
@@ -102,7 +150,7 @@ function OrderLine({ order, showDate, busy, onEdit, onCancel }) {
           aria-label={`More for ${order.reference}`}
           onClick={() => {
             setMenu((m) => !m);
-            setConfirm(false);
+            setConfirm(null);
           }}
         >
           ⋯
@@ -110,25 +158,62 @@ function OrderLine({ order, showDate, busy, onEdit, onCancel }) {
       )}
       {menu && !confirm && (
         <div className="ad-pl-menu">
-          <button type="button" className="ad-dl-btn" disabled={busy} onClick={() => { setMenu(false); onEdit(order); }}>
-            Edit order
-          </button>
-          <button type="button" className="ad-dl-btn is-danger" disabled={busy} onClick={() => setConfirm(true)}>
-            Cancel order
-          </button>
+          {!cancelled && (
+            <>
+              <button type="button" className="ad-dl-btn" disabled={busy} onClick={() => { setMenu(false); onEdit(order); }}>
+                Edit order
+              </button>
+              <button type="button" className="ad-dl-btn is-danger" disabled={busy} onClick={() => setConfirm("cancel")}>
+                Cancel order
+              </button>
+            </>
+          )}
+          {cancelled && restore.ok && (
+            <button type="button" className="ad-dl-btn" disabled={busy} onClick={() => { close(); onRestore(order); }}>
+              Restore to confirmed
+            </button>
+          )}
+          {cancelled && !restore.ok && restore.reason && <p className="ad-pl-why">{restore.reason}</p>}
+          {deletable && (
+            <button type="button" className="ad-pl-delete" disabled={busy} onClick={() => setConfirm("delete")}>
+              Delete for good
+            </button>
+          )}
         </div>
       )}
-      {menu && confirm && (
+      {menu && confirm === "cancel" && (
         <div className="ad-confirm ad-pl-menu" role="alert">
           <span>
-            Cancel {order.reference}? This deletes the order for good — it can&apos;t be
-            restored. It also stops counting toward the milk and paneer for that day.
+            Cancel {order.reference}? It stays on record as cancelled and stops counting toward
+            the milk and paneer.
+            {refund > 0
+              ? ` ${rupees(refund)} already paid goes back to their wallet.`
+              : isWalletHeld(order)
+                ? " The wallet hold is released."
+                : ""}{" "}
+            You can restore it until the cutoff.
           </span>
           <div className="ad-confirm-actions">
-            <button type="button" className="ad-step is-danger" disabled={busy} onClick={() => onCancel(order)}>
-              {busy ? "Deleting…" : "Yes, cancel and delete"}
+            <button type="button" className="ad-step is-danger" disabled={busy} onClick={() => { close(); onCancel(order); }}>
+              {busy ? "Cancelling…" : "Yes, cancel it"}
             </button>
-            <button type="button" className="ad-step" onClick={() => { setConfirm(false); setMenu(false); }}>
+            <button type="button" className="ad-step" onClick={close}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+      {menu && confirm === "delete" && (
+        <div className="ad-confirm ad-pl-menu" role="alert">
+          <span>
+            Delete {order.reference} for good? It is removed from the records and can&apos;t be
+            restored.
+          </span>
+          <div className="ad-confirm-actions">
+            <button type="button" className="ad-step is-danger" disabled={busy} onClick={() => { close(); onDelete(order); }}>
+              {busy ? "Deleting…" : "Yes, delete for good"}
+            </button>
+            <button type="button" className="ad-step" onClick={close}>
               Keep it
             </button>
           </div>
@@ -206,17 +291,55 @@ export default function Plan({
     });
   }
 
-  // Same delete as the old order card, checked the same way: a DELETE that
-  // matches nothing answers like one that worked, so the returned id is read.
+  // Cancel keeps the order (2026-12-16 on this tab). Money only moves inside
+  // the database: admin_cancel_order releases a wallet hold and refunds a
+  // UPI/wallet payment to the wallet, and says how much.
+  const [notice, setNotice] = useState(null);
   function cancelOrder(order) {
+    const wasHeld = isWalletHeld(order);
+    setNotice(null);
     run(async () => {
-      const gone = await db(`orders?id=eq.${order.id}&select=id`, {
-        method: "DELETE",
+      const r = await adminRpc("admin_cancel_order", { p_order_id: order.id });
+      const refunded = Number(r?.refunded_to_wallet) || 0;
+      setNotice(
+        `${order.reference} cancelled.` +
+          (refunded > 0 ? ` Refunded ${rupees(refunded)} to wallet.` : wasHeld ? " Wallet hold released." : "")
+      );
+    });
+  }
+  // Unpaid orders that never touched the wallet. The database has the last
+  // word and its refusal is shown as written.
+  function deleteOrder(order) {
+    setNotice(null);
+    run(async () => {
+      await adminRpc("admin_delete_order", { p_order_id: order.id });
+      setNotice(`${order.reference} deleted for good.`);
+    });
+  }
+  // Back to confirmed, before the cutoff only. A wallet order takes its hold
+  // back, so the wallet is checked first; if it no longer covers the order it
+  // comes back marked short (restoreWrite).
+  function restoreOrder(order) {
+    setNotice(null);
+    run(async () => {
+      let available = 0;
+      if (order.payment_choice === "wallet" && !order.wallet_short) {
+        const w = await adminRpc("admin_wallet_summary", {
+          p_customer_id: order.customer?.id ?? order.customer_id,
+        });
+        available = (Number(w?.balance) || 0) - (Number(w?.reserved) || 0);
+      }
+      const body = restoreWrite(order, available);
+      const rows = await db(`orders?id=eq.${order.id}&status=eq.cancelled&select=id`, {
+        method: "PATCH",
+        body,
         prefer: "return=representation",
       });
-      if (!gone || gone.length === 0) {
-        throw new Error("Nothing was deleted — this order may already be gone. Tap Refresh.");
-      }
+      if (!rows || rows.length === 0) throw new Error(`${order.reference} was not restored. Tap Refresh.`);
+      setNotice(
+        `${order.reference} restored to confirmed.` +
+          (body.wallet_short ? " The wallet no longer covers it, so it is marked Wallet short — collect on delivery." : "")
+      );
     });
   }
 
@@ -229,7 +352,7 @@ export default function Plan({
     if (!q) return [];
     const from = addDays(today, -7);
     return (allOrders ?? [])
-      .filter((o) => o.delivery_date >= from && o.status !== "cancelled")
+      .filter((o) => o.delivery_date >= from)
       .filter((o) => {
         const c = o.customer ?? {};
         return [c.name, c.phone, c.flat, o.reference].some((v) => (v ?? "").toLowerCase().includes(q));
@@ -251,6 +374,11 @@ export default function Plan({
       )}
 
       {error && <div className="ad-err">{error}</div>}
+      {notice && (
+        <div className="ad-notice" role="status">
+          {notice}
+        </div>
+      )}
 
       <h2 className="ad-h ad-pl-h">Milk to buy, paneer to make</h2>
       <div className="ad-pl-days">
@@ -350,7 +478,7 @@ export default function Plan({
           </p>
           <ul className="ad-dl-list">
             {results.map((o) => (
-              <OrderLine key={o.id} order={o} showDate busy={busy} onEdit={onEdit} onCancel={cancelOrder} />
+              <OrderLine key={o.id} order={o} showDate busy={busy} settings={settings} onEdit={onEdit} onCancel={cancelOrder} onDelete={deleteOrder} onRestore={restoreOrder} />
             ))}
           </ul>
         </>
@@ -375,12 +503,12 @@ export default function Plan({
           {groups.map((g) => (
             <div key={g.area} className="ad-dl-comm">
               <h3 className="ad-dl-comm-h">
-                <span>{g.area || "No community"}</span>
+                <span>{g.area === OTHER_AREA ? "Other addresses" : g.area || "No community"}</span>
                 <span className="ad-dl-comm-n">{g.orders.length}</span>
               </h3>
               <ul className="ad-dl-list">
                 {g.orders.map((o) => (
-                  <OrderLine key={o.id} order={o} busy={busy} onEdit={onEdit} onCancel={cancelOrder} />
+                  <OrderLine key={o.id} order={o} busy={busy} settings={settings} onEdit={onEdit} onCancel={cancelOrder} onDelete={deleteOrder} onRestore={restoreOrder} />
                 ))}
               </ul>
             </div>

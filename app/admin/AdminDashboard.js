@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { currentSession, db, dbAll, signIn, signOut, SessionExpired } from "../../lib/admin";
+import { adminRpc, currentSession, db, dbAll, signIn, signOut, SessionExpired } from "../../lib/admin";
 import { computeForecast } from "./forecast";
 import {
   isPending,
@@ -12,6 +12,22 @@ import {
 } from "./payments";
 import { unitPrice, hasSubscriberPrice } from "./pricing";
 import { findAlreadyAdded } from "./duplicates";
+import { allDeliveryDays } from "./area-days";
+import { packSize } from "./products-rules";
+import {
+  canDelete,
+  EDIT_LOCKED_MESSAGE,
+  isEditLocked,
+  isWalletHeld,
+  isWalletPaid,
+  isWalletShort,
+  nowInZone,
+  PAYMENT_CHOICE_LABEL,
+  paymentSentence,
+  refundOnCancel,
+  restoreCheck,
+  restoreWrite,
+} from "./order-rules";
 import { packLine } from "../format";
 import Settings from "./Settings";
 import Products from "./Products";
@@ -24,6 +40,7 @@ import { RemindDialog, RemindersPanel } from "./Reminders";
 import Plan from "./Plan";
 import Pnl from "./Pnl";
 import Customers from "./Customers";
+import More from "./More";
 import {
   nextDeliveryDates,
   nextStatus,
@@ -108,6 +125,7 @@ export const SOURCE_LABEL = {
   qr: "QR",
   manual: "Manual",
   weekly: "Weekly",
+  app: "App",
 };
 
 // The community an order card shows under the customer's name — the same value
@@ -135,7 +153,10 @@ const ORDER_SELECT =
   "id,reference,delivery_date,status,source,subtotal,delivery_charge,total,notes," +
   "time_preference,address_note,created_at," +
   "order_type,payment_status,payment_method,paid_at," +
-  "customer:customers(id,name,phone,flat,is_subscriber,area:delivery_areas(name))," +
+  // What the customer chose to pay with (app and weekly orders), whether the
+  // wallet was short, and the typed address of an "Other" order.
+  "payment_choice,wallet_short,delivery_address," +
+  "customer:customers(id,name,phone,flat,is_subscriber,deleted_at,area:delivery_areas(name))," +
   // product_id travels with each item now, purely so EditOrder can match a
   // line back to a row in `products` (or to the sample pack) without
   // guessing from weight_grams, which two products could someday share.
@@ -154,7 +175,10 @@ const ORDER_SELECT =
 const ALL_ORDERS_SELECT =
   "id,reference,delivery_date,created_at,status,source,order_type," +
   "payment_status,payment_method,total,subtotal,delivery_name,delivery_area_id," +
-  "customer:customers(name,phone,flat,area:delivery_areas(name))," +
+  // Wallet and "Other" address (2026-12-16). customer id and deleted_at are
+  // what the Customers view needs to delete someone and grey them out after.
+  "customer_id,payment_choice,wallet_short,delivery_address," +
+  "customer:customers(id,name,phone,flat,deleted_at,area:delivery_areas(name))," +
   "items:order_items(quantity,weight_grams,unit_price)";
 
 /* Samples are given as 100g. That pack is a real products row but is
@@ -190,6 +214,9 @@ export default function AdminDashboard() {
   // Inside the All Orders tab: the order list, or the customers built from it.
   // A switch rather than a fifth tab — four already barely fit a 360px handset.
   const [allMode, setAllMode] = useState("orders");
+  // Open day requests, shown on the More tab itself so they are seen without
+  // opening it. Read on sign-in and updated by the More tab as they are ticked.
+  const [openRequests, setOpenRequests] = useState(0);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   // Community name, or "" for every community. Held by name and read off the
   // day's orders, so it survives flipping between delivery dates.
@@ -261,11 +288,12 @@ export default function AdminDashboard() {
         // Inactive rows are read too, because the 100g sample pack is one of
         // them. They are split apart below — the sale packs a customer can
         // order stay exactly the active ones.
-        db("products?select=id,name,weight_grams,price,subscriber_price,is_active&order=sort_order"),
+        db("products?select=id,name,kind,unit,weight_grams,price,subscriber_price,is_active&order=sort_order"),
         // Active only: this feeds the manual-entry dropdown, which must match
         // what a customer can choose. The Communities screen does its own,
-        // unfiltered read.
-        db("delivery_areas?select=id,name&is_active=eq.true&order=sort_order"),
+        // unfiltered read. delivery_days rides along so the date row and the
+        // Production window include any day an apartment delivers on.
+        db("delivery_areas?select=id,name,is_active,delivery_days&is_active=eq.true&order=sort_order"),
       ]);
 
       const s = settingsRows?.[0] ?? null;
@@ -279,7 +307,7 @@ export default function AdminDashboard() {
       setAreas(areaRows ?? []);
 
       const t = todayISO(s?.timezone ?? "Asia/Kolkata");
-      const upcoming = upcomingDeliveryDates(s?.delivery_days, t);
+      const upcoming = upcomingDeliveryDates(allDeliveryDays(s?.delivery_days, areaRows), t);
       setDate((d) => d ?? upcoming[0] ?? t);
     } catch (e) {
       if (e instanceof SessionExpired) dropToLogin();
@@ -322,10 +350,18 @@ export default function AdminDashboard() {
   // shows the next six delivery days, so they need different windows.
   const [weekOrders, setWeekOrders] = useState([]);
 
+  // Every weekday anyone is delivered on: the global days plus each active
+  // apartment's own days (round 3). Walking only the global days would hide
+  // an apartment's extra day — its orders and its milk — from both screens.
+  const runDays = useMemo(
+    () => allDeliveryDays(settings?.delivery_days, areas),
+    [settings?.delivery_days, areas]
+  );
+
   const weekFrom = todayISO(settings?.timezone ?? "Asia/Kolkata");
   const weekDates = useMemo(
-    () => nextDeliveryDates(settings?.delivery_days, weekFrom, 6),
-    [settings?.delivery_days, weekFrom]
+    () => nextDeliveryDates(runDays, weekFrom, 6),
+    [runDays, weekFrom]
   );
 
   const loadWeek = useCallback(async () => {
@@ -376,6 +412,22 @@ export default function AdminDashboard() {
   useEffect(() => {
     loadAllOrders();
   }, [loadAllOrders]);
+
+  const loadOpenRequests = useCallback(async () => {
+    if (!session) return;
+    try {
+      const rows = await db("day_requests?select=id&handled_at=is.null");
+      setOpenRequests((rows ?? []).length);
+    } catch (e) {
+      // A count on a tab is not worth an error banner across the dashboard;
+      // the More tab shows the real error if the read keeps failing.
+      if (e instanceof SessionExpired) dropToLogin();
+    }
+  }, [session, dropToLogin]);
+
+  useEffect(() => {
+    loadOpenRequests();
+  }, [loadOpenRequests]);
 
   // A status or payment change can affect any of these lists, so all are
   // refreshed together rather than leaving one showing a stale badge.
@@ -463,7 +515,7 @@ export default function AdminDashboard() {
   }
 
   const today = todayISO(settings?.timezone ?? "Asia/Kolkata");
-  const dates = upcomingDeliveryDates(settings?.delivery_days, today);
+  const dates = upcomingDeliveryDates(runDays, today);
 
   return (
     <main className="ad">
@@ -472,16 +524,39 @@ export default function AdminDashboard() {
           <span className="ad-mark">Navera</span>
           <span className="ad-tag">Admin</span>
         </div>
-        <button
-          type="button"
-          className="ad-signout"
-          onClick={async () => {
-            await signOut();
-            dropToLogin();
-          }}
-        >
-          Sign out
-        </button>
+        <div className="ad-top-actions">
+          {/* Round 2 (2026-12-11): weekly plans, wallet, day requests and
+              ratings. In the header, not the tab row: a fifth tab ran 70px off
+              a 360px screen (measured), and the four tabs were not to move.
+              The badge is the open day-request count. */}
+          <button
+            type="button"
+            className="ad-more"
+            aria-pressed={view === "more"}
+            aria-label={openRequests > 0 ? `More, ${openRequests} open day requests` : "More"}
+            onClick={() => {
+              setView("more");
+              loadOpenRequests();
+            }}
+          >
+            More
+            {openRequests > 0 && (
+              <span className="ad-count" aria-hidden="true">
+                {openRequests}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="ad-signout"
+            onClick={async () => {
+              await signOut();
+              dropToLogin();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
       <nav className="ad-tabs" aria-label="Admin sections">
@@ -546,8 +621,18 @@ export default function AdminDashboard() {
               360px handset comfortably. loadReference reloads products too,
               so the manual-entry form picks up a new price immediately. */}
           <Products onExpired={dropToLogin} onProductsChanged={loadReference} />
-          <Areas onExpired={dropToLogin} onAreasChanged={loadReference} />
+          <Areas settings={settings} onExpired={dropToLogin} onAreasChanged={loadReference} />
           <Suppliers onExpired={dropToLogin} />
+        </div>
+      ) : view === "more" ? (
+        <div className="ad-wrap">
+          <More
+            settings={settings}
+            today={today}
+            openRequests={openRequests}
+            onRequestsChanged={setOpenRequests}
+            onExpired={dropToLogin}
+          />
         </div>
       ) : view === "production" ? (
         <div className="ad-wrap">
@@ -1005,7 +1090,7 @@ function PackLabel({ p, isSubscriber }) {
   const price = unitPrice(p, isSubscriber);
   return (
     <>
-      {p.weight_grams}g · {rupees(price)}
+      {packSize(p)} · {rupees(price)}
       {isSubscriber && hasSubscriberPrice(p) && (
         <span className="sub">standard {rupees(p.price)}</span>
       )}
@@ -1978,6 +2063,9 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
   const [error, setError] = useState(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // What the last cancel did with money, said once on this card.
+  const [notice, setNotice] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
   // Marking paid asks how, because "paid" without a method is the thing that
@@ -2014,23 +2102,26 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
       });
   }
 
-  // Cancel deletes the order for good (founder decision, 2026-11-03: a
-  // cancelled order should not stay in the database). order_items go with it by
-  // ON DELETE CASCADE. `return=representation` is what makes this checkable: a
-  // DELETE that matches nothing answers 204 exactly like one that worked, so
-  // without the returned id an already-gone order — or one RLS refused — would
-  // look like success and the card would just sit there.
+  // Cancel keeps the order (decision 2026-12-11, replacing 2026-11-03's
+  // "cancel deletes for good"). It goes through admin_cancel_order, because
+  // wallet money can only move through the database: the order is marked
+  // cancelled, a wallet hold is released, and money already paid by UPI or
+  // from the wallet is refunded to the customer's wallet.
   function cancelOrder() {
+    const wasHeld = isWalletHeld(order);
     setStatusBusy(true);
     setError(null);
-    db(`orders?id=eq.${order.id}&select=id`, {
-      method: "DELETE",
-      prefer: "return=representation",
-    })
-      .then((rows) => {
-        if (!rows || rows.length === 0) {
-          setError("Nothing was deleted — this order may already be gone. Refreshing the list.");
-        }
+    adminRpc("admin_cancel_order", { p_order_id: order.id })
+      .then((r) => {
+        const refunded = Number(r?.refunded_to_wallet) || 0;
+        setNotice(
+          refunded > 0
+            ? `Refunded ${rupees(refunded)} to wallet.`
+            : wasHeld
+              ? "Wallet hold released."
+              : null
+        );
+        setOffer(null);
         onStatusChanged?.();
       })
       .catch((e) => {
@@ -2041,6 +2132,51 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
         setStatusBusy(false);
         setConfirmCancel(false);
       });
+  }
+
+  // Delete for good: unpaid orders only, and the database has the last word —
+  // admin_delete_order refuses anything with a payment record, and its message
+  // is shown as written.
+  function deleteOrder() {
+    setStatusBusy(true);
+    setError(null);
+    adminRpc("admin_delete_order", { p_order_id: order.id })
+      .then(() => onStatusChanged?.())
+      .catch((e) => {
+        if (e instanceof SessionExpired) onExpired();
+        else setError(e.message);
+      })
+      .finally(() => {
+        setStatusBusy(false);
+        setConfirmDelete(false);
+      });
+  }
+
+  // Restore: back to confirmed, before the cutoff only. A wallet order takes
+  // its hold back, so the wallet is checked first; if it no longer covers the
+  // order it comes back marked short instead (see restoreWrite).
+  async function restoreOrder() {
+    setStatusBusy(true);
+    setError(null);
+    try {
+      let available = 0;
+      if (order.payment_choice === "wallet" && !order.wallet_short) {
+        const w = await adminRpc("admin_wallet_summary", { p_customer_id: customer.id });
+        available = (Number(w?.balance) || 0) - (Number(w?.reserved) || 0);
+      }
+      await db(`orders?id=eq.${order.id}&status=eq.cancelled`, {
+        method: "PATCH",
+        body: restoreWrite(order, available),
+        prefer: "return=minimal",
+      });
+      setNotice(null);
+      onStatusChanged?.();
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setError(e.message);
+    } finally {
+      setStatusBusy(false);
+    }
   }
 
   /* Payment. Writes orders.payment_status and orders.payment_method only —
@@ -2068,6 +2204,12 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
 
   const sample = isSample(order);
   const waiting = pendingDays(order, today);
+  const walletPaid = isWalletPaid(order);
+  const walletHeld = isWalletHeld(order);
+  const walletShort = isWalletShort(order);
+  const refund = order.status === "cancelled" ? refundOnCancel(order) : 0;
+  const restore = restoreCheck(order, settings, nowInZone(timezone));
+  const deletable = canDelete(order);
 
   const forward = nextStatus(order.status);
   const back = prevStatus(order.status);
@@ -2097,6 +2239,9 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
   // should not have to go and look up what NAV-002 was.
   const packEcho = packs ? ` — ${packs}` : "";
 
+  // "₹X to pay on delivery", unless it is already paid or the wallet covers it.
+  const payLine = paymentSentence(order, rupees);
+
   const messages = {
     confirm: {
       label: "Confirm",
@@ -2104,7 +2249,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
       text:
         `Hi ${firstName}, this is Navera. Your order ${order.reference} is confirmed for ` +
         `${shortDate(order.delivery_date)}${packEcho}. ` +
-        `${rupees(order.total)} to pay on delivery.${prefEcho} ` +
+        `${payLine}${prefEcho} ` +
         `I'll confirm the delivery time with you closer to the day. Thank you!`,
     },
     // §21 — prepared the evening before. It commits to a day and to tonight's
@@ -2115,14 +2260,14 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
       text:
         `Hi ${firstName}, this is Navera. Your paneer${packEcho} is being made fresh ` +
         `tonight for ${shortDate(order.delivery_date)}. ` +
-        `${rupees(order.total)} to pay on delivery.`,
+        `${payLine}`,
     },
     dispatch: {
       label: "Dispatch",
       hint: "it's on its way",
       text:
         `Hi ${firstName}, your Navera order ${order.reference} is packed and on its way` +
-        `${packEcho}. ${rupees(order.total)} to pay on delivery.`,
+        `${packEcho}. ${payLine}`,
     },
     // §27 — asked after delivery, and asked as a person rather than a form.
     feedback: {
@@ -2133,6 +2278,43 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
         `tell me and I'll put it right next time. — Navera`,
     },
   };
+
+  // The smaller, separate action. Two steps, says plainly there is no undo,
+  // and shows the database's own message if it refuses.
+  function renderDelete() {
+    return confirmDelete ? (
+      <div className="ad-confirm" role="alert">
+        <span>
+          Delete {order.reference} for good? It is removed from the records
+          and can&apos;t be restored.
+        </span>
+        <div className="ad-confirm-actions">
+          <button
+            type="button"
+            className="ad-step is-danger"
+            disabled={statusBusy}
+            onClick={deleteOrder}
+          >
+            {statusBusy ? "Deleting…" : "Yes, delete for good"}
+          </button>
+          <button type="button" className="ad-step" onClick={() => setConfirmDelete(false)}>
+            Keep it
+          </button>
+        </div>
+      </div>
+    ) : (
+      <button
+        type="button"
+        className="ad-cancel-link ad-delete-link"
+        onClick={() => {
+          setConfirmCancel(false);
+          setConfirmDelete(true);
+        }}
+      >
+        Delete for good
+      </button>
+    );
+  }
 
   // Every one of these is a plain anchor to wa.me and nothing more. WhatsApp
   // opens with the text prefilled and still needs its own Send pressed, so no
@@ -2162,6 +2344,14 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {/* A sample is marked on the card itself as well as by the tint,
               so it is never colour alone that says this one was free. */}
           {sample && <span className="ad-sample-tag">Sample</span>}
+          {order.payment_choice && !sample && (
+            <span className={`ad-paychoice pc-${order.payment_choice}`}>
+              {PAYMENT_CHOICE_LABEL[order.payment_choice] ?? order.payment_choice}
+            </span>
+          )}
+          {walletShort && (
+            <span className="ad-short">Wallet short — collect on delivery</span>
+          )}
           <span className={`ad-status st-${order.status}`}>
             {STATUS_LABEL[order.status] ?? order.status}
           </span>
@@ -2221,23 +2411,35 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
 
       {error && <div className="ad-err">{error}</div>}
 
+      {notice && (
+        <div className="ad-notice" role="status">
+          {notice}
+        </div>
+      )}
+
       {order.status === "cancelled" ? (
         <>
           <div className="ad-order-cancelled">Cancelled — not counted in the forecast</div>
-          {/* Legacy rows only. Cancel deletes the order now, so nothing makes a
-              cancelled one any more — but if one ever turns up (a row set by
-              hand in the database, say) it must not render as a live order, and
-              it can still be put back. */}
+          {/* Said from the row itself, so it is still true after a reload.
+              admin_cancel_order refunds exactly this case. */}
+          {refund > 0 && !notice && (
+            <div className="ad-notice">Refunded {rupees(refund)} to wallet.</div>
+          )}
           <div className="ad-order-actions">
-            <button
-              type="button"
-              className="ad-step"
-              disabled={statusBusy}
-              onClick={() => setStatus("confirmed")}
-            >
-              Restore to confirmed
-            </button>
+            {restore.ok ? (
+              <button
+                type="button"
+                className="ad-step"
+                disabled={statusBusy}
+                onClick={restoreOrder}
+              >
+                {statusBusy ? "…" : "Restore to confirmed"}
+              </button>
+            ) : (
+              restore.reason && <p className="ad-order-why">{restore.reason}</p>
+            )}
           </div>
+          {deletable && renderDelete()}
         </>
       ) : (
         <>
@@ -2246,6 +2448,18 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {sample ? (
             <div className="ad-pay is-na">
               <span className="ad-pay-state">Sample — nothing to collect</span>
+            </div>
+          ) : walletPaid ? (
+            /* Taken by the database when it was marked Delivered. Nothing to
+               undo by hand: the ledger is append-only. */
+            <div className="ad-pay is-paid">
+              <span className="ad-pay-state">Paid from wallet</span>
+            </div>
+          ) : walletHeld ? (
+            <div className="ad-pay is-na">
+              <span className="ad-pay-state">
+                Wallet · {rupees(order.total)} — taken when delivered
+              </span>
             </div>
           ) : order.payment_status === "paid" ? (
             <div className="ad-pay is-paid">
@@ -2397,9 +2611,14 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {confirmCancel ? (
             <div className="ad-confirm" role="alert">
               <span>
-                Cancel {order.reference}? This deletes the order for good — it
-                can&apos;t be restored. It also stops counting toward
-                tomorrow&apos;s milk and paneer.
+                Cancel {order.reference}? It stays on record as cancelled and
+                stops counting toward the milk and paneer.
+                {refundOnCancel(order) > 0
+                  ? ` ${rupees(refundOnCancel(order))} already paid goes back to their wallet.`
+                  : walletHeld
+                    ? " The wallet hold is released."
+                    : ""}{" "}
+                You can restore it until the cutoff.
               </span>
               <div className="ad-confirm-actions">
                 <button
@@ -2408,7 +2627,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
                   disabled={statusBusy}
                   onClick={cancelOrder}
                 >
-                  {statusBusy ? "Deleting…" : "Yes, cancel and delete"}
+                  {statusBusy ? "Cancelling…" : "Yes, cancel it"}
                 </button>
                 <button
                   type="button"
@@ -2423,11 +2642,15 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
             <button
               type="button"
               className="ad-cancel-link"
-              onClick={() => setConfirmCancel(true)}
+              onClick={() => {
+                setConfirmDelete(false);
+                setConfirmCancel(true);
+              }}
             >
               Cancel this order
             </button>
           )}
+          {deletable && !confirmCancel && renderDelete()}
         </>
       )}
     </article>
@@ -2454,6 +2677,9 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
 function EditOrder({ order, products, sampleProduct, settings, dates, onClose, onSaved, onExpired }) {
   const startingType = order.order_type === "sample" ? "sample" : "sale";
   const [orderType, setOrderType] = useState(startingType);
+  // Paid, by any method: items, total and type are locked; only the delivery
+  // date can still move. See isEditLocked.
+  const locked = isEditLocked(order);
 
   // Subscriber pricing follows the customer's saved flag here. There is no
   // tick-box in this form on purpose: re-saving an order must not silently
@@ -2513,11 +2739,30 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
   const deliveryCharge = isSampleEntry ? 0 : Number(settings?.delivery_charge ?? 0);
   const total = isSampleEntry ? 0 : subtotal + deliveryCharge;
 
-  const ready = lines.length > 0 && date && (orderType === "sale" || Boolean(sampleProduct));
+  const ready = locked
+    ? Boolean(date) && date !== order.delivery_date
+    : lines.length > 0 && date && (orderType === "sale" || Boolean(sampleProduct));
 
   async function submit() {
     setBusy(true);
     setError(null);
+    if (locked) {
+      // Only the date. Nothing about money or packs is sent.
+      try {
+        await db(`orders?id=eq.${order.id}&payment_status=eq.paid`, {
+          method: "PATCH",
+          body: { delivery_date: date },
+          prefer: "return=minimal",
+        });
+        await onSaved?.();
+      } catch (e) {
+        if (e instanceof SessionExpired) onExpired();
+        else setError(e.message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       // payment_status: only touched when the type switch demands it. A
       // plain quantity fix leaves whatever the Payment control already set.
@@ -2581,6 +2826,20 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
           </button>
         </div>
 
+        {locked && (
+          <>
+            <p className="ad-note ad-locked" role="note">
+              {EDIT_LOCKED_MESSAGE}
+            </p>
+            <div className="ad-order-packs">
+              {packLine(order.items ?? []) || "No packs"} · {rupees(order.total)}
+            </div>
+            <p className="ad-note">You can still move it to another delivery date.</p>
+          </>
+        )}
+
+        {!locked && (
+          <>
         <div className="ad-typeswitch" role="group" aria-label="What is this order?">
           <button
             type="button"
@@ -2685,17 +2944,22 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
           ))
         )}
 
+          </>
+        )}
+
         <DateField dates={dates} value={date} onChange={setDate} />
 
-        <div className={`ad-entry-total${isSampleEntry ? " is-sample" : ""}`}>
-          <span>{isSampleEntry ? "Sample — nothing to collect" : "To collect on delivery"}</span>
-          <strong>{rupees(total)}</strong>
-        </div>
+        {!locked && (
+          <div className={`ad-entry-total${isSampleEntry ? " is-sample" : ""}`}>
+            <span>{isSampleEntry ? "Sample — nothing to collect" : "To collect on delivery"}</span>
+            <strong>{rupees(total)}</strong>
+          </div>
+        )}
 
         {error && <div className="ad-err">{error}</div>}
 
         <button className="cta" disabled={!ready || busy} onClick={submit}>
-          {busy ? "Saving…" : "Save changes"}
+          {busy ? "Saving…" : locked ? "Move to this date" : "Save changes"}
         </button>
       </section>
     </div>

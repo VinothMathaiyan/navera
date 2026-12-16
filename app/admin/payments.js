@@ -31,8 +31,11 @@ export const PENDING = "pending";
 export const PAID = "paid";
 export const NOT_APPLICABLE = "not_applicable";
 
+// What a person can mark by hand. 'wallet' is deliberately not here: wallet
+// money only moves through the database (the Delivered trigger and the admin_*
+// wallet functions), never from a payment control.
 export const PAYMENT_METHODS = ["cash", "upi"];
-export const METHOD_LABEL = { cash: "Cash", upi: "UPI" };
+export const METHOD_LABEL = { cash: "Cash", upi: "UPI", wallet: "Wallet" };
 
 // The All Orders payment drop-down: one value per thing the money can be.
 // "Paid" is only offered together with how it was paid, so a single pick still
@@ -41,13 +44,20 @@ export const PAYMENT_CHOICES = [
   { value: "pending", label: "Pending" },
   { value: "paid:upi", label: "Paid (UPI)" },
   { value: "paid:cash", label: "Paid (Cash)" },
+  // Display only. An order paid from the wallet shows this and gets no
+  // drop-down at all; it is never offered as something to pick.
+  { value: "paid:wallet", label: "Paid (Wallet)", displayOnly: true },
 ];
+export const PICKABLE_PAYMENT_CHOICES = PAYMENT_CHOICES.filter((c) => !c.displayOnly);
 export const paymentChoice = (o) =>
   o?.payment_status === "paid" ? `paid:${o.payment_method}` : "pending";
 // The two columns a choice writes, and nothing else. paid_at is the database
 // trigger's job.
 export function paymentWrite(choice) {
   const [payment_status, payment_method = null] = choice.split(":");
+  if (payment_method === "wallet") {
+    throw new Error("Wallet payments are taken by the database on delivery, not marked by hand.");
+  }
   return { payment_status, payment_method };
 }
 
