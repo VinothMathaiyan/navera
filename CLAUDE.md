@@ -1672,3 +1672,25 @@ npx vercel --prod
 ```
 
 No environment variables required — see the Supabase section above.
+
+## Scan button and shared pay-later reminder — 2026-12-17
+
+- **Scan** (`app/admin/PayScan.js`): round button bottom-right on every signed-in
+  admin view, not on the login screen. Opens "Pay NAVERA" with QR_IMAGE,
+  UPI_ID and PAY_PHONE from `upi.js` (the only source; `payShareText()` there
+  builds the share text). No amount, no Paid button, writes nothing. Share =
+  Web Share with the QR as a file, else text only, else `wa.me/?text=`. Back
+  button and Esc close it (opening pushes one history entry). `.ad.has-scanfab`
+  adds bottom padding to `.ad-wrap` and lifts toasts above it. Deliver's
+  per-row "Scan & pay" is separate and unchanged.
+- **Reminder message** (`app/admin/reminder-template.js`, Deliver → To collect):
+  one team message in `settings.payment_reminder_template` (null = the
+  default in code, max 1000 chars by a check constraint). Fill-ins {name}
+  {items} {dates} {amount} {upi} {phone}. A missing value never shows as
+  "undefined" or a raw {token}: {name} just drops the word, any other drops its
+  clause (and a "Label:" clause before it). Saving the default text stores
+  null. Pinned by `tests/reminder-template.test.mjs`.
+- **Send to selected**: ticks on each card (all ticked by default). Opens
+  WhatsApp for one person at a time; when the admin comes back a bar offers
+  "Next" / "Stop". Nothing is ever sent automatically. People with no phone
+  number are skipped and named.
