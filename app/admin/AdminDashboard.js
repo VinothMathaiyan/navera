@@ -36,6 +36,7 @@ import Suppliers from "./Suppliers";
 import Production from "./Production";
 import AllOrders from "./AllOrders";
 import Deliver from "./Deliver";
+import PayScanButton from "./PayScan";
 import { RemindDialog, RemindersPanel } from "./Reminders";
 import Plan from "./Plan";
 import Pnl from "./Pnl";
@@ -518,7 +519,7 @@ export default function AdminDashboard() {
   const dates = upcomingDeliveryDates(runDays, today);
 
   return (
-    <main className="ad">
+    <main className="ad has-scanfab">
       <header className="ad-top">
         <div className="ad-brand">
           <span className="ad-mark">Navera</span>
@@ -700,6 +701,7 @@ export default function AdminDashboard() {
             onRefresh={reloadAll}
             onExpired={dropToLogin}
             onRemind={setRemindOrder}
+            onSettingsSaved={setSettings}
           />
           {remindOrder && (
             <RemindDialog
@@ -1011,6 +1013,7 @@ export default function AdminDashboard() {
           onExpired={dropToLogin}
         />
       )}
+      <PayScanButton />
     </main>
   );
 }

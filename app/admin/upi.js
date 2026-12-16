@@ -15,3 +15,15 @@ export const QR_IMAGE = "/upi-qr.jpg";
 export const UPI_ID = "6385911104-oc5b@ybl";
 export const PAYEE_NAME = "NAVERA";
 export const PAY_PHONE = "63859 11104";
+
+// The text the admin Scan button shares (2026-12-17). Built from the values
+// above so there is one source; a blank one is simply left out.
+export function payShareText(upi = UPI_ID, phone = PAY_PHONE, payee = PAYEE_NAME) {
+  return [
+    `Pay ${payee} by UPI.`,
+    upi ? `UPI ID: ${upi}.` : "",
+    phone ? `Or pay to ${phone}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
