@@ -1,4 +1,5 @@
-// The pay-later reminder on Deliver → To collect (2026-12-17, founder request).
+// The pay-later reminder on Deliver & Remind → Payment reminders (2026-12-17,
+// founder request; was "Deliver → To collect").
 // One message for the whole team, stored in settings.payment_reminder_template
 // (null = DEFAULT_REMINDER_TEMPLATE), with fill-ins replaced per person.
 // Pure: no React, no fetch, no clock.

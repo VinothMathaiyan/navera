@@ -504,7 +504,9 @@ export default function AdminDashboard() {
           aria-pressed={view === "deliver"}
           onClick={() => setView("deliver")}
         >
-          Deliver
+          {/* "Deliver & Remind" (2026-12-17): wraps to two lines on a phone;
+              the badge stays with it. */}
+          <span className="ad-tab-label">Deliver &amp; Remind</span>
           {dueCount > 0 && (
             <span className="ad-tab-badge" aria-label={`${dueCount} reminder${dueCount === 1 ? "" : "s"} due`}>
               {dueCount}

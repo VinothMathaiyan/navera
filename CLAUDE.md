@@ -1675,6 +1675,9 @@ No environment variables required — see the Supabase section above.
 
 ## Scan button and shared pay-later reminder — 2026-12-17
 
+(Renamed the same day: the tab is **Deliver & Remind** and its "To collect"
+view is **Payment reminders (N)**. Older notes below say "To collect".)
+
 - **Scan** (`app/admin/PayScan.js`): round button bottom-right on every signed-in
   admin view, not on the login screen. Opens "Pay NAVERA" with QR_IMAGE,
   UPI_ID and PAY_PHONE from `upi.js` (the only source; `payShareText()` there
