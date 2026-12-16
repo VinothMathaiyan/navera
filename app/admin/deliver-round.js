@@ -105,7 +105,7 @@ export function packText(items) {
 //   "done" — nothing to collect (sample, or already paid): just Delivered
 export const rowKind = (o) => (owes(o) ? "pay" : "done");
 
-// "To collect": delivered sales still marked pending — the "I'll pay later"
+// "Payment reminders" (was "To collect"): delivered sales still marked pending — the "I'll pay later"
 // customers. Grouped by phone, because a person owing for two evenings is one
 // reminder, not two. Oldest debt first. Orders not yet delivered are left out:
 // they are collected on the round, not chased.

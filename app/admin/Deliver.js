@@ -253,7 +253,7 @@ function ReminderBox({ settings, first, dayLabel, onSaved, onExpired }) {
             <div className="ad-rmsg-prevh">
               Preview{first ? ` · ${first.name}` : ""}
             </div>
-            {preview ? <pre className="ad-rmsg-pre">{preview}</pre> : <p className="ad-note">Nobody to collect from right now.</p>}
+            {preview ? <pre className="ad-rmsg-pre">{preview}</pre> : <p className="ad-note">Nobody needs a payment reminder right now.</p>}
           </div>
         </>
       )}
@@ -333,7 +333,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
   // { text, revert: [{ ids, body }] } — what the Undo bar puts back.
   const [undo, setUndo] = useState(null);
   const [error, setError] = useState(null);
-  // To collect: who is unticked (everyone is ticked by default), and the
+  // Payment reminders: who is unticked (everyone is ticked by default), and the
   // "Send to selected" run — the queue and who was opened last.
   const [unticked, setUnticked] = useState(() => new Set());
   const [sendRun, setSendRun] = useState(null); // { queue, index, skipped, away }
@@ -472,7 +472,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
           Round
         </button>
         <button type="button" className="ad-filter" aria-pressed={mode === "collect"} onClick={() => setMode("collect")}>
-          To collect ({collect.length})
+          Payment reminders ({collect.length})
         </button>
       </div>
 
@@ -622,7 +622,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
             A reminder opens WhatsApp with the message ready; nothing is sent until you
             press Send there.
           </p>
-          {collect.length === 0 && <div className="ad-empty">Nothing to collect. Everyone has paid.</div>}
+          {collect.length === 0 && <div className="ad-empty">No payment reminders. Everyone has paid.</div>}
           {collect.length > 0 && (() => {
             const q = sendQueue(collect, unticked);
             const first = q.send[0];
