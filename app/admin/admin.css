@@ -155,6 +155,11 @@
   cursor: pointer;
 }
 .ad-tab:hover { color: var(--green); }
+/* "Deliver & Remind" is two lines at 360px; keep them tight and the badge
+   beside the text rather than on a line of its own. */
+.ad-tab { line-height: 1.2; }
+.ad-tab-label { overflow-wrap: anywhere; }
+.ad-tab .ad-tab-badge { vertical-align: middle; margin-left: 4px; }
 .ad-tab[aria-pressed="true"] {
   color: var(--green);
   border-bottom-color: var(--green);

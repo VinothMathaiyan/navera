@@ -146,7 +146,7 @@ export function payState(o) {
   return "Pay later";
 }
 
-// "To collect": delivered sales still marked pending — the "I'll pay later"
+// "Payment reminders" (was "To collect"): delivered sales still marked pending — the "I'll pay later"
 // customers. Grouped by phone, because a person owing for two evenings is one
 // reminder, not two. Oldest debt first. Orders not yet delivered are left out:
 // they are collected on the round, not chased.
