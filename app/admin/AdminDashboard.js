@@ -1079,13 +1079,15 @@ function ManualEntry({
   const [phone, setPhone] = useState("");
   const [lookup, setLookup] = useState({ state: "idle", customer: null });
 
-  // How this screen is finding the customer right now. 'phone' is the
-  // original, fastest path (typing the WhatsApp number); 'name' and
-  // 'apartment' are for when the number isn't handy but the person or their
-  // community is. All three converge on the same place: picking a result in
-  // name/apartment mode sets `phone`, which the lookup effect below then
-  // resolves exactly as if it had been typed.
-  const [mode, setMode] = useState("phone");
+  // How this screen is finding the customer right now. 'name' is the default
+  // (founder, 2026-12-17: the name is what the team remembers from a WhatsApp
+  // message) and every open of the form starts there — this component only
+  // mounts while the form is open, and reset() ("Add another") returns to it
+  // too. 'phone' (typing the number) and 'apartment' are a tap away. All
+  // three converge on the same place: picking a result in name/apartment mode
+  // sets `phone`, which the lookup effect below then resolves exactly as if
+  // it had been typed.
+  const [mode, setMode] = useState("name");
 
   const [nameQuery, setNameQuery] = useState("");
   const [nameResults, setNameResults] = useState({ state: "idle", rows: [] });
@@ -1413,7 +1415,7 @@ function ManualEntry({
   function reset() {
     setPhone("");
     setLookup({ state: "idle", customer: null });
-    setMode("phone");
+    setMode("name");
     setNameQuery("");
     setNameResults({ state: "idle", rows: [] });
     setApartmentAreaId("");
@@ -1503,11 +1505,10 @@ function ManualEntry({
         </div>
       )}
 
-      {/* How to find the customer. Phone stays first/default: it's still the
-          fastest path when the number is at hand. Name and Apartment exist
-          for the common case on this screen — an order arriving by WhatsApp
-          where the person or their community is what's remembered, not the
-          digits. */}
+      {/* How to find the customer. Name is the default and its search box
+          takes the cursor on open (autoFocus below), because an order
+          arriving by WhatsApp is remembered by the person, not the digits.
+          Phone and Apartment work exactly as before when tapped. */}
       <div className="ad-typeswitch" role="group" aria-label="Find the customer by">
         <button
           type="button"
