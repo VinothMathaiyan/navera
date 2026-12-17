@@ -20,6 +20,8 @@ function fakeDb(rows) {
           if (!ids.includes(o.id)) return false;
         } else if (v === "is.null") {
           if (o[k] != null) return false;
+        } else if (v.startsWith("not.in.(")) {
+          if (v.slice(8, -1).split(",").includes(String(o[k]))) return false;
         } else if (v.startsWith("eq.")) {
           if (String(o[k]) !== v.slice(3)) return false;
         }
@@ -46,7 +48,7 @@ const row = (id, status, extra = {}) => ({
   ...extra,
 });
 
-test("Start moves confirmed to preparing and stamps sourced_at on those only", async () => {
+test("Start moves confirmed to preparing and stamps the date's unstamped, non-cancelled orders", async () => {
   const earlier = "2026-12-17T10:00:00.000Z";
   const rows = [
     row("a", "confirmed"),
@@ -59,12 +61,14 @@ test("Start moves confirmed to preparing and stamps sourced_at on those only", a
   const at = "2026-12-17T12:30:00.000Z";
   const b = await startBatch(db, D, at);
   assert.deepEqual(b.ids.sort(), ["a", "b"]);
-  assert.deepEqual(b.stamped, ["a"]);
+  assert.deepEqual(b.stamped.sort(), ["a", "d"], "delivered order without a stamp is stamped too");
   assert.equal(rows[0].status, "preparing");
   assert.equal(rows[0].sourced_at, at);
   assert.equal(rows[1].sourced_at, earlier, "an earlier stamp is kept");
   assert.equal(rows[2].sourced_at, null);
   assert.equal(rows[2].status, "cancelled");
+  assert.equal(rows[3].sourced_at, at);
+  assert.equal(rows[3].status, "delivered", "status of a later order is untouched");
   assert.equal(rows[4].status, "confirmed");
   assert.equal(rows[4].sourced_at, null);
 
@@ -73,6 +77,8 @@ test("Start moves confirmed to preparing and stamps sourced_at on those only", a
   assert.equal(rows[0].sourced_at, null);
   assert.equal(rows[1].status, "confirmed");
   assert.equal(rows[1].sourced_at, earlier, "undo leaves an earlier stamp alone");
+  assert.equal(rows[3].sourced_at, null, "undo clears the stamp it added on the delivered order");
+  assert.equal(rows[3].status, "delivered");
 });
 
 test("milk to buy is the same with or without the sourced_at stamp", async () => {
@@ -92,4 +98,33 @@ test("nothing confirmed: no second write", async () => {
   const b = await startBatch(db, D);
   assert.deepEqual(b, { date: D, ids: [], stamped: [] });
   assert.equal(calls.length, 1);
+});
+
+test("an order placed between the two writes is neither moved nor stamped", async () => {
+  const rows = [row("a", "confirmed")];
+  const { db } = fakeDb(rows);
+  const racing = async (path, opts) => {
+    const r = await db(path, opts);
+    if (opts.body?.status === "preparing") rows.push(row("late", "confirmed"));
+    return r;
+  };
+  const b = await startBatch(racing, D);
+  assert.deepEqual(b.ids, ["a"]);
+  assert.deepEqual(b.stamped, ["a"]);
+  assert.equal(rows[1].status, "confirmed");
+  assert.equal(rows[1].sourced_at, null);
+});
+
+test("milk to buy before Start equals what Start removes, stamp or not", async () => {
+  const rows = [row("a", "confirmed"), row("b", "preparing"), row("c", "delivered"), row("d", "cancelled")];
+  const { db } = fakeDb(rows);
+  const before = computeForecast(rows.map((o) => ({ ...o })), settings);
+  await startBatch(db, D);
+  const after = computeForecast(rows, settings);
+  const unstamped = computeForecast(rows.map((o) => ({ ...o, sourced_at: null })), settings);
+  for (const k of ["milk", "lemons", "kg", "toMakeCount", "doneCount", "notStartedCount", "orderCount", "customerCount"]) {
+    assert.equal(after[k], unstamped[k], `${k}: the stamp itself changes nothing`);
+  }
+  assert.equal(before.milk > 0, true);
+  assert.equal(after.milk, 0, "status change (as before this feature) is what takes the milk out");
 });

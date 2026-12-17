@@ -267,8 +267,8 @@ export default function Plan({
 
   // Same writes as the Production tab's Start (./start-batch.js): every
   // still-confirmed order for that delivery date → preparing, and sourced_at
-  // stamped on those still without one, so the app's tracker shows "Milk
-  // sourced". Milk-to-buy is unchanged by the stamp (status alone counts).
+  // stamped on every non-cancelled order for that date still without one, so
+  // the app's tracker shows "Milk sourced". Milk-to-buy is unchanged by the stamp (status alone counts).
   // Undo puts back exactly what this Start changed.
   function startBatch(d) {
     run(async () => {

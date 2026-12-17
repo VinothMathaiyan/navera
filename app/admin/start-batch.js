@@ -10,8 +10,12 @@
 // Writes, in order:
 //   1. status confirmed → preparing for that date (the database skips
 //      cancelled and later orders through the status filter);
-//   2. sourced_at = now on exactly those orders, only where it is still empty,
-//      so an earlier stamp is never overwritten.
+//   2. sourced_at = now on every order for that date that is not cancelled
+//      and has no stamp yet (founder, 2026-12-17: "that delivery date's
+//      orders", not only the ones Start moved). An earlier stamp is never
+//      overwritten. `confirmed` is excluded from this write on purpose: the
+//      orders Start moved are preparing by now, so a confirmed row here is an
+//      order placed between the two writes, which Start did not touch.
 // Undo puts back exactly what moved: status on the moved ids, and sourced_at
 // cleared only on the ids this Start stamped.
 //
@@ -27,11 +31,14 @@ export async function startBatch(db, date, at = new Date().toISOString()) {
   });
   const ids = (moved ?? []).map((o) => o.id);
   if (ids.length === 0) return { date, ids, stamped: [] };
-  const stampedRows = await db(`orders?${idList(ids)}&sourced_at=is.null&select=id`, {
-    method: "PATCH",
-    body: { sourced_at: at },
-    prefer: "return=representation",
-  });
+  const stampedRows = await db(
+    `orders?delivery_date=eq.${date}&status=not.in.(cancelled,confirmed)&sourced_at=is.null&select=id`,
+    {
+      method: "PATCH",
+      body: { sourced_at: at },
+      prefer: "return=representation",
+    }
+  );
   return { date, ids, stamped: (stampedRows ?? []).map((o) => o.id) };
 }
 
