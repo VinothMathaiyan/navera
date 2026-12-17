@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Shell from "../blog/Shell";
-import Decide from "../Decide";
 import { WA_NUMBER, PHONE_DISPLAY, EMAIL, BRAND } from "../business";
 import "../blog/blog.css";
 
@@ -58,10 +57,9 @@ export default function RefundsPage() {
         <section>
           <h2>Cancelling after the cutoff</h2>
           <p>
-            <Decide>
-              can an order be cancelled after the cutoff, and is there any
-              charge?
-            </Decide>
+            After the cutoff, an order can no longer be cancelled, because the
+            milk is already planned for your order. Message us on WhatsApp and
+            we&apos;ll try to help.
           </p>
         </section>
 
@@ -80,14 +78,12 @@ export default function RefundsPage() {
           <h2>If something is wrong with your paneer</h2>
           <p>
             If your paneer arrives damaged, spoiled, or is not what you
-            ordered, please message us on WhatsApp with your order number and a
-            photo.
+            ordered, please tell us on WhatsApp within 12 hours of delivery,
+            with your order number and a photo.
           </p>
           <p>
-            <Decide>
-              what we do: replace it, refund to the Navera wallet, or either;
-              and within how many hours of delivery the customer must tell us
-            </Decide>
+            We will replace it at your next delivery or refund it to your
+            Navera wallet, whichever you prefer.
           </p>
         </section>
 
@@ -100,8 +96,8 @@ export default function RefundsPage() {
             </li>
             <li>
               If you want your unused balance back, message us on WhatsApp and
-              we will refund it to you. The money reaches your bank within{" "}
-              <Decide>how many days after the request</Decide>.
+              we will refund it to your bank within 7 working days of your
+              request.
             </li>
           </ul>
         </section>

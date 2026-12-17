@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Shell from "../blog/Shell";
-import Decide from "../Decide";
 import {
   WA_NUMBER, PHONE_DISPLAY, EMAIL, LEGAL_NAME, BRAND, PROPRIETOR, ADDRESS_LINES, FSSAI,
 } from "../business";
@@ -152,8 +151,8 @@ export default function TermsPage() {
           <p>
             These terms are governed by the laws of India. If we have a
             disagreement, please talk to us first on WhatsApp. If it cannot be
-            settled, it will be heard by the courts in{" "}
-            <Decide>which city&apos;s courts have jurisdiction</Decide>.
+            settled, it will be heard by the courts in
+            Villupuram, Tamil Nadu.
           </p>
         </section>
 

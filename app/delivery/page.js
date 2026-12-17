@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Shell from "../blog/Shell";
-import Decide from "../Decide";
 import { WA_NUMBER, PHONE_DISPLAY, EMAIL, BRAND } from "../business";
 import "../blog/blog.css";
 
@@ -80,11 +79,9 @@ export default function DeliveryPage() {
         <section>
           <h2>If you are not home</h2>
           <p>
-            We will call or message you on the number you gave us.{" "}
-            <Decide>
-              do we try again later or another day, and is the order still
-              charged?
-            </Decide>
+            We will call or message you on the number you gave us. If we
+            can&apos;t deliver, we keep your order for that evening and message
+            you to arrange it.
           </p>
         </section>
 
