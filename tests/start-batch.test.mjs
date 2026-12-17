@@ -48,7 +48,7 @@ const row = (id, status, extra = {}) => ({
   ...extra,
 });
 
-test("Start moves confirmed to preparing and stamps the date's unstamped, non-cancelled orders", async () => {
+test("Start stamps the date's unstamped confirmed and preparing orders, never later or cancelled ones", async () => {
   const earlier = "2026-12-17T10:00:00.000Z";
   const rows = [
     row("a", "confirmed"),
@@ -56,19 +56,25 @@ test("Start moves confirmed to preparing and stamps the date's unstamped, non-ca
     row("c", "cancelled"),
     row("d", "delivered"),
     row("e", "confirmed", { delivery_date: "2026-12-19" }),
+    row("f", "preparing"),
+    row("g", "dispatched"),
   ];
   const { db } = fakeDb(rows);
   const at = "2026-12-17T12:30:00.000Z";
   const b = await startBatch(db, D, at);
   assert.deepEqual(b.ids.sort(), ["a", "b"]);
-  assert.deepEqual(b.stamped.sort(), ["a", "d"], "delivered order without a stamp is stamped too");
+  assert.deepEqual(b.stamped.sort(), ["a", "f"], "confirmed (now preparing) and already-preparing orders");
   assert.equal(rows[0].status, "preparing");
   assert.equal(rows[0].sourced_at, at);
   assert.equal(rows[1].sourced_at, earlier, "an earlier stamp is kept");
   assert.equal(rows[2].sourced_at, null);
   assert.equal(rows[2].status, "cancelled");
-  assert.equal(rows[3].sourced_at, at);
-  assert.equal(rows[3].status, "delivered", "status of a later order is untouched");
+  assert.equal(rows[3].sourced_at, null, "delivered is never stamped");
+  assert.equal(rows[3].status, "delivered");
+  assert.equal(rows[5].sourced_at, at);
+  assert.equal(rows[5].status, "preparing");
+  assert.equal(rows[6].sourced_at, null, "dispatched is never stamped");
+  assert.equal(rows[6].status, "dispatched");
   assert.equal(rows[4].status, "confirmed");
   assert.equal(rows[4].sourced_at, null);
 
@@ -77,8 +83,8 @@ test("Start moves confirmed to preparing and stamps the date's unstamped, non-ca
   assert.equal(rows[0].sourced_at, null);
   assert.equal(rows[1].status, "confirmed");
   assert.equal(rows[1].sourced_at, earlier, "undo leaves an earlier stamp alone");
-  assert.equal(rows[3].sourced_at, null, "undo clears the stamp it added on the delivered order");
-  assert.equal(rows[3].status, "delivered");
+  assert.equal(rows[5].sourced_at, null, "undo clears the stamp it added on the preparing order");
+  assert.equal(rows[5].status, "preparing", "undo does not move an order Start did not move");
 });
 
 test("milk to buy is the same with or without the sourced_at stamp", async () => {

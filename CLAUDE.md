@@ -752,12 +752,14 @@ jobs is what made it unpredictable.
 
   **`sourced_at` is not part of this rule.** The old `feat/admin-round-1`
   branch took "milk sourced" orders out of milk to buy; that was **not**
-  ported. Instead (founder decision, 2026-12-16, widened 2026-12-17) **Start
-  batch also stamps `sourced_at`** on every order for that delivery date that
-  is not cancelled and has no stamp yet — not only the ones it moves to
-  preparing — so the customer app's tracker shows "Milk sourced". A
-  `confirmed` row is left out of the stamp: after the status write it can
-  only be an order placed in between, which Start did not move. The milk-to-buy
+  ported. Instead (founder decision, 2026-12-16, settled 2026-12-17) **Start
+  batch also stamps `sourced_at`** on that delivery date's orders that are
+  `confirmed` or `preparing` and have no stamp yet, so the customer app's
+  tracker shows "Milk sourced". **Never dispatched, delivered or cancelled** —
+  a stamp later than the delivery would put the tracker out of order. In code
+  the stamp filters `status=eq.preparing`, because Start has just moved every
+  confirmed order there; a row still `confirmed` at that moment is one placed
+  in between, which Start did not move. The milk-to-buy
   figures do not change: Start already takes those orders out by moving them
   to `preparing`, and `computeForecast` never reads `sourced_at`. Both Start
   buttons (Plan and the old Production table) go through
