@@ -207,3 +207,17 @@
 .bl-legal a:not(.bl-btn) { color: var(--green); font-weight: 600; overflow-wrap: anywhere; }
 .bl-legal .bl-updated { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 .bl-legal .bl-after-btn { margin-top: 14px; }
+
+/* Terms, refunds, delivery and contact share .bl-legal with privacy. */
+.bl-legal .bl-address { margin: 0 0 14px; font-style: normal; line-height: 1.55; }
+
+/* An undecided sentence (app/Decide.js). Loud by design. Ink on pale mustard
+   with a dashed --danger outline; well above AA. */
+.bl-decide {
+  background: #FCEBB0;
+  color: var(--ink);
+  outline: 2px dashed var(--danger);
+  outline-offset: 1px;
+  padding: 0 3px;
+  font-weight: 600;
+}
