@@ -1925,3 +1925,42 @@ view is **Payment reminders (N)**. Older notes below say "To collect".)
   WhatsApp for one person at a time; when the admin comes back a bar offers
   "Next" / "Stop". Nothing is ever sent automatically. People with no phone
   number are skipped and named.
+
+## Send notification and Start delivery — 2026-12-18 (branch `feat/admin-app-features`)
+
+Both call things that exist only on DEV, so like the rest of this branch they
+must not reach `main` before live has them.
+
+- **More → Send notification** (`More.js` `Notify`, rules in
+  `notify-rules.js`, pinned by `tests/notify-rules.test.mjs`). Title (max 60)
+  and message (max 300) with live counts and a phone-style preview; Send to
+  Everyone or one apartment (`delivery_areas`, active). Review counts the
+  recipients straight from `customers` with the function's own filter (app
+  customers: `auth_user_id` set, not deleted, not blocked, in the apartment),
+  then "Send to N customers?". Yes calls
+  `admin_send_notification(p_title, p_body, p_area_id)`, a DEV definer function
+  that checks `is_admin()` (it writes to `notifications`, which the admin can
+  only read). Its answer reads "Queued for X customers (Y have the app with
+  notifications)"; its errors are shown as written. Below: the last 20 sends,
+  rebuilt from `notifications` (kind 'admin') by title + body + minute, with
+  how many rows and how many have a `push_result` starting "sent".
+- **Deliver → Start delivery** (`Deliver.js` `StartDeliverySheet`, rules in
+  `start-delivery.js`, pinned by `tests/start-delivery.test.mjs`). **One action
+  for the round, never one per customer.** The sheet lists the chosen date's
+  apartments in round order (Other last), each with a tick and what it has
+  to start, all ticked by default. One confirm ("Start delivery for N orders in
+  X apartments?") reads the chosen orders, then ONE PATCH sets
+  `status = 'dispatched', dispatched_at = now` on those still confirmed or
+  preparing (status filter in the URL, so anything that moved on meanwhile is
+  left alone). The DEV trigger `orders_z_notify` then sends each app customer
+  "On the way 🚚", keyed per order (`dedupe_key`), so a second start after an
+  Undo sends nothing new — and Undo cannot recall a push already sent.
+  - An apartment already started shows "On the way ✓ 6:42 pm" (latest
+    `dispatched_at` of its dispatched or delivered orders, in
+    `settings.timezone`). Orders added after can still be started: it is then
+    ticked by default again with "N new orders to start".
+  - Undo (10 s, the same bar as the row actions) puts each order back to its
+    own previous status and `dispatched_at`, only where it is still
+    `dispatched` — one already marked Delivered stays delivered.
+  - Delivered / paid at the door are unchanged: dispatched orders stay "to
+    deliver" in the round. `dispatched_at` is now in `ALL_ORDERS_SELECT`.

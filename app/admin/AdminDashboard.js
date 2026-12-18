@@ -179,6 +179,8 @@ const ALL_ORDERS_SELECT =
   // Wallet and "Other" address (2026-12-16). customer id and deleted_at are
   // what the Customers view needs to delete someone and grey them out after.
   "customer_id,payment_choice,wallet_short,delivery_address," +
+  // When the round left (Deliver → Start delivery, 2026-12-18).
+  "dispatched_at," +
   "customer:customers(id,name,phone,flat,deleted_at,area:delivery_areas(name))," +
   "items:order_items(quantity,weight_grams,unit_price)";
 
@@ -632,6 +634,7 @@ export default function AdminDashboard() {
           <More
             settings={settings}
             today={today}
+            areas={areas}
             openRequests={openRequests}
             onRequestsChanged={setOpenRequests}
             onExpired={dropToLogin}

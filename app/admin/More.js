@@ -43,6 +43,17 @@ import {
   upcomingSkips,
   weekdayName,
 } from "./more-rules";
+import {
+  BODY_MAX,
+  checkNotice,
+  confirmText as noticeConfirmText,
+  groupAdminMessages,
+  HISTORY_PATH,
+  historyText,
+  recipientsPath,
+  sentText,
+  TITLE_MAX,
+} from "./notify-rules";
 
 const wa = (phone, text) =>
   phone ? `https://wa.me/91${phone}?text=${encodeURIComponent(text)}` : null;
@@ -89,9 +100,10 @@ const SECTIONS = [
   { key: "wallet", label: "Wallet" },
   { key: "requests", label: "Day requests" },
   { key: "ratings", label: "Ratings" },
+  { key: "notify", label: "Send notification" },
 ];
 
-export default function More({ settings, today, openRequests, onRequestsChanged, onExpired }) {
+export default function More({ settings, today, areas, openRequests, onRequestsChanged, onExpired }) {
   const [section, setSection] = useState("plans");
   const timezone = settings?.timezone ?? "Asia/Kolkata";
 
@@ -122,6 +134,7 @@ export default function More({ settings, today, openRequests, onRequestsChanged,
         <Requests timezone={timezone} onChanged={onRequestsChanged} onExpired={onExpired} />
       )}
       {section === "ratings" && <Ratings timezone={timezone} onExpired={onExpired} />}
+      {section === "notify" && <Notify areas={areas ?? []} timezone={timezone} onExpired={onExpired} />}
     </section>
   );
 }
@@ -777,6 +790,198 @@ function Requests({ timezone, onChanged, onExpired }) {
       </div>
     </>
   );
+}
+
+/* ================================================== 5. send notification */
+
+/* A message from Navera to the customer app (2026-12-18). Title and message,
+   a phone-style preview, everyone or one apartment, then a two-step confirm
+   that names how many customers it goes to. admin_send_notification queues
+   it (and checks is_admin()); its answer and its errors are shown as written.
+   Below: the last 20 messages, read from notifications (kind 'admin'). */
+function Notify({ areas, timezone, onExpired }) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [areaId, setAreaId] = useState("");
+  const [count, setCount] = useState(null); // customers it would go to
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [done, setDone] = useState(null);
+  const history = useLoad(HISTORY_PATH, onExpired);
+  const sends = useMemo(() => groupAdminMessages(history.rows), [history.rows]);
+  const areaName = areas.find((a) => a.id === areaId)?.name;
+
+  async function review(e) {
+    e.preventDefault();
+    setDone(null);
+    const problem = checkNotice({ title, body });
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    try {
+      const rows = await db(recipientsPath(areaId || null));
+      setCount(rows?.length ?? 0);
+      setConfirming(true);
+    } catch (err) {
+      if (err instanceof SessionExpired) onExpired();
+      else setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await adminRpc("admin_send_notification", {
+        p_title: title.trim(),
+        p_body: body.trim(),
+        p_area_id: areaId || null,
+      });
+      setDone(sentText(r));
+      setTitle("");
+      setBody("");
+      setConfirming(false);
+      history.load();
+    } catch (err) {
+      if (err instanceof SessionExpired) onExpired();
+      else {
+        // The database's own words, as written.
+        setError(err.message);
+        setConfirming(false);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const locked = confirming || busy;
+  return (
+    <>
+      <form className="ad-mo-credit ad-nt" onSubmit={review}>
+        <h2 className="ad-h">Send notification</h2>
+        <p className="ad-table-sub">
+          Goes to customers who use the app. Those with notifications on get it on their
+          phone; everyone sees it under the bell.
+        </p>
+        <div className="field">
+          <label htmlFor="nt-title">Title</label>
+          <input
+            id="nt-title"
+            type="text"
+            maxLength={TITLE_MAX}
+            value={title}
+            disabled={locked}
+            aria-describedby="nt-title-n"
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <span id="nt-title-n" className="ad-nt-n">{title.length} / {TITLE_MAX}</span>
+        </div>
+        <div className="field">
+          <label htmlFor="nt-body">Message</label>
+          <textarea
+            id="nt-body"
+            rows={4}
+            maxLength={BODY_MAX}
+            value={body}
+            disabled={locked}
+            aria-describedby="nt-body-n"
+            onChange={(e) => setBody(e.target.value)}
+          />
+          <span id="nt-body-n" className="ad-nt-n">{body.length} / {BODY_MAX}</span>
+        </div>
+        <div className="field">
+          <label htmlFor="nt-to">Send to</label>
+          <select id="nt-to" value={areaId} disabled={locked} onChange={(e) => setAreaId(e.target.value)}>
+            <option value="">Everyone</option>
+            {areas.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="ad-nt-prev">
+          <div className="ad-nt-prevh">Preview on a phone</div>
+          <div className="ad-nt-phone">
+            <div className="ad-nt-card">
+              <div className="ad-nt-app">
+                <span className="ad-nt-ic" aria-hidden="true">N</span>
+                Navera Fresh · now
+              </div>
+              <div className="ad-nt-t">{title.trim() || "Your title"}</div>
+              <div className="ad-nt-b">{body.trim() || "Your message"}</div>
+            </div>
+          </div>
+        </div>
+
+        {error && <div className="ad-err" role="alert">{error}</div>}
+        {done && <div className="ad-notice" role="status">{done}</div>}
+
+        {confirming ? (
+          <div className="ad-confirm" role="alert">
+            <span>
+              {count === 0
+                ? `No customer${areaName ? ` in ${areaName}` : ""} uses the app yet, so there is nobody to send to.`
+                : `${noticeConfirmText(count)} ${areaName ? `Customers in ${areaName} who use the app.` : "Everyone who uses the app."} Once sent, it cannot be taken back.`}
+            </span>
+            <div className="ad-confirm-actions">
+              {count > 0 && (
+                <button type="button" className="ad-step is-primary" disabled={busy} onClick={send}>
+                  {busy ? "Sending…" : "Yes, send"}
+                </button>
+              )}
+              <button type="button" className="ad-step" disabled={busy} onClick={() => setConfirming(false)}>
+                Go back
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="submit" className="ad-step is-primary ad-mo-full" disabled={busy}>
+            {busy ? "Checking…" : "Review"}
+          </button>
+        )}
+      </form>
+
+      <div className="ad-orders-head">
+        <h2 className="ad-h">Last 20 messages</h2>
+        <button type="button" className="ad-refresh" onClick={history.load} disabled={history.loading}>
+          {history.loading ? "Loading…" : "Refresh"}
+        </button>
+      </div>
+      {history.error && <div className="ad-err" role="alert">{history.error}</div>}
+      {history.rows && sends.length === 0 && <div className="ad-empty">No messages sent yet.</div>}
+      <div className="ad-orderlist">
+        {sends.map((g) => (
+          <article key={g.key} className="ad-mo-card">
+            <div className="ad-order-top">
+              <div className="ad-order-name">{g.title}</div>
+              <span className="ad-mo-date">
+                {stampDate(g.at, timezone)} {timeOf(g.at, timezone)}
+              </span>
+            </div>
+            <div className="ad-order-note">{g.body}</div>
+            <div className="ad-order-where">{historyText(g)}</div>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// "6:42 pm" in the kitchen's timezone, after the date on a sent message.
+function timeOf(ts, timezone) {
+  if (!ts) return "";
+  try {
+    return new Intl.DateTimeFormat("en-IN", { timeZone: timezone, hour: "numeric", minute: "2-digit", hour12: true })
+      .format(new Date(ts))
+      .replace(/\s?([ap])\.?m\.?$/i, (_, x) => ` ${x.toLowerCase()}m`);
+  } catch {
+    return "";
+  }
 }
 
 /* ================================================== 4. ratings */

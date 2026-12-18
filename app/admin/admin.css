@@ -2691,9 +2691,62 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+/* The fifth, Send notification (2026-12-18), takes a whole row on a phone. */
+.ad-mo-switch > :nth-child(5) { grid-column: 1 / -1; }
 @media (min-width: 768px) {
-  .ad-mo-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ad-mo-switch { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ad-mo-switch > :nth-child(5) { grid-column: auto; }
 }
+
+/* ---------------- More → Send notification (2026-12-18) ---------------- */
+.ad-nt .field { position: relative; }
+.ad-nt textarea { width: 100%; resize: vertical; font: inherit; }
+.ad-nt-n { display: block; text-align: right; font-size: 12.5px; color: var(--green-soft); margin-top: 3px; }
+.ad-nt-prev { margin-top: 14px; }
+.ad-nt-prevh { font-size: 13px; font-weight: 600; color: var(--green-soft); margin-bottom: 6px; }
+.ad-nt-phone {
+  background: #20262a;
+  border-radius: 22px;
+  padding: 18px 12px;
+  max-width: 360px;
+}
+.ad-nt-card {
+  background: #f4f4f2;
+  color: #1c1c1c;
+  border-radius: 16px;
+  padding: 11px 13px;
+  font-family: system-ui, sans-serif;
+}
+.ad-nt-app { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #555; }
+.ad-nt-ic {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #1F4D2B; color: #fff;
+  display: grid; place-items: center;
+  font-size: 11px; font-weight: 700;
+}
+.ad-nt-t { font-weight: 700; font-size: 14.5px; margin-top: 6px; overflow-wrap: anywhere; }
+.ad-nt-b { font-size: 14px; margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------------- Deliver → Start delivery (2026-12-18) ---------------- */
+.ad-sd-go { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 4px; }
+.ad-sd-go .ad-sd-btn { width: auto; min-height: 48px; padding-inline: 22px; margin: 0; }
+.ad-sd-go-sub { font-size: 13.5px; color: var(--green-soft); }
+.ad-sd-note { font-size: 14px; }
+.ad-sd-none { font-weight: 600; }
+.ad-sd-list { list-style: none; margin: 10px 0 14px; padding: 0; }
+.ad-sd-row {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 56px; padding: 6px 4px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+}
+.ad-sd-row input { width: 22px; height: 22px; accent-color: var(--green); flex: none; }
+.ad-sd-row label { flex: 1; display: flex; flex-direction: column; min-height: 44px; justify-content: center; cursor: pointer; }
+.ad-sd-name { font-weight: 600; font-size: 15.5px; color: var(--green-deep); }
+.ad-sd-state { font-size: 13.5px; color: var(--green-soft); }
+.ad-sd-state.is-started { color: var(--green); font-weight: 600; }
+.ad-sd-row.is-off label { cursor: default; }
+.ad-sd-confirm { margin-bottom: 10px; }
+.ad-sd-close { width: 100%; margin-top: 8px; min-height: 44px; }
 
 /* ---------------- round 3 (2026-12-11): apartment days, packs ---------------- */
 
