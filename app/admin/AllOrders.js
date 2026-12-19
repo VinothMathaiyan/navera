@@ -34,6 +34,8 @@ import {
   sortOrders,
 } from "./orders-sort";
 import StatusPicker from "./StatusPicker";
+import ColumnPicker from "./ColumnPicker";
+import { defaultColumns, loadColumns, saveColumns, sameColumns, toggleColumn } from "./columns";
 import { DATE_PRESETS, countPacks, presetRange } from "./date-presets";
 import { BULK_ACTIONS, idChunks, idFilter, planBulk, undoWrites } from "./bulk";
 import {
@@ -303,7 +305,28 @@ function ConfirmBulk({ plan, actionLabel, verb, onYes, onNo }) {
   );
 }
 
-export default function AllOrders({ orders, settings, loading, onRefresh, onExpired }) {
+export default function AllOrders({ orders, settings, loading, onRefresh, onExpired, adminEmail }) {
+  // Columns shown in the table, per admin and per device (./columns.js). View
+  // only: sorting, filters, counts and the CSV keep every column. AllOrders is
+  // only ever rendered after sign-in, on the client, so the first read can be
+  // in the initialiser; the effect re-reads if another admin signs in.
+  const screenWidth = () => (typeof window === "undefined" ? undefined : window.innerWidth);
+  const storage = () => {
+    try {
+      return typeof window === "undefined" ? null : window.localStorage;
+    } catch {
+      return null;
+    }
+  };
+  const [columns, setColumns] = useState(() => loadColumns(storage(), adminEmail, screenWidth()));
+  useEffect(() => {
+    setColumns(loadColumns(storage(), adminEmail, screenWidth()));
+  }, [adminEmail]);
+  function changeColumns(next) {
+    setColumns(next);
+    saveColumns(storage(), adminEmail, next, screenWidth());
+  }
+  const showCol = (key) => columns.includes(key);
   // The one change being saved, { id, field, value }, or null. One at a time:
   // every drop-down waits, so an older reload can never land on top of a newer
   // change and show it as not saved.
@@ -913,6 +936,13 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
         {/* Bulk update: tick orders (or all shown), then one action, one
             confirmation, and Undo. Sticks to the top of the screen while
             scrolling the list, so the action is always in reach. */}
+        <ColumnPicker
+          id="orders-columns"
+          visible={columns}
+          onToggle={(key) => changeColumns(toggleColumn(columns, key))}
+          onReset={() => changeColumns(defaultColumns(screenWidth()))}
+          isDefault={sameColumns(columns, defaultColumns(screenWidth()))}
+        />
         <div className={"ad-bulkbar" + (pickedShown.length ? " is-on" : "")} role="group" aria-label="Update many orders">
           <label className="ad-bulk-all">
             <input type="checkbox" checked={allPicked} onChange={pickAll} disabled={bulkBusy} />
@@ -942,14 +972,19 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
           )}
         </div>
         <div className="ad-tablewrap">
-          <table className="ad-table ad-orders-table">
+          <table
+            className={
+              "ad-table ad-orders-table" +
+              (columns.length < SORT_COLUMNS.length ? " is-trimmed" : "")
+            }
+          >
             <caption className="sr-only">
               Orders filtered by delivery date range, community, payment and
               status. Use the column buttons to sort.
             </caption>
             <thead>
               <tr>
-                {SORT_COLUMNS.map((col) => (
+                {SORT_COLUMNS.filter((col) => showCol(col.key)).map((col) => (
                   <SortTh
                     key={col.key}
                     col={col}
@@ -976,19 +1011,19 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                         <span>{o.reference}</span>
                       </label>
                     </th>
-                    <td>{placedDate(o.created_at, timezone)}</td>
-                    <td>{short(o.delivery_date)}</td>
-                    <td>
+                    {showCol("placed") && <td>{placedDate(o.created_at, timezone)}</td>}
+                    {showCol("delivery") && <td>{short(o.delivery_date)}</td>}
+                    {showCol("customer") && <td className="ad-col-customer">
                       {c.name ?? "—"}
                       {c.phone && (
                         <a className="ad-table-sub ad-tel" href={`tel:+91${c.phone}`} aria-label={`Call ${c.name ?? "customer"}, ${c.phone}`}>
                           {c.phone}
                         </a>
                       )}
-                    </td>
-                    <td>{community(c)}</td>
-                    <td>{packSummary(o.items)}</td>
-                    <td>
+                    </td>}
+                    {showCol("community") && <td className="ad-col-community">{community(c)}</td>}
+                    {showCol("pack") && <td>{packSummary(o.items)}</td>}
+                    {showCol("status") && <td>
                       {isCancelled(o) ? (
                         STATUS_LABEL.cancelled
                       ) : (
@@ -1009,8 +1044,8 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                       {o.order_type === "sample" && (
                         <span className="ad-table-sub">sample</span>
                       )}
-                    </td>
-                    <td>
+                    </td>}
+                    {showCol("payment") && <td>
                       {/* A sample has nothing to collect, and the database
                           would refuse to mark it paid. */}
                       {!isSale(o) || isCancelled(o) ? (
@@ -1035,9 +1070,9 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                           ))}
                         </select>
                       )}
-                    </td>
-                    <td>{SOURCE_LABEL[o.source] ?? o.source}</td>
-                    <td className="num">{rupees(o.total)}</td>
+                    </td>}
+                    {showCol("source") && <td>{SOURCE_LABEL[o.source] ?? o.source}</td>}
+                    {showCol("total") && <td className="num">{rupees(o.total)}</td>}
                   </tr>
                 );
               })}

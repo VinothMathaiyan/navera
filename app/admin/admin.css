@@ -2614,3 +2614,28 @@
 .ad-rsend-bar > span { flex: 1 1 100%; }
 .ad-rsend-bar-acts { display: flex; gap: 8px; flex: 1 1 100%; }
 .ad-rsend-bar-acts .ad-dl-btn { flex: 1 1 0; width: auto; min-width: 0; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------------- All Orders column chooser (2026-12-19) ---------------- */
+/* A small button above the "Select all" bar, not a full-width field. */
+.ad-colpick { display: inline-block; margin: 0 0 8px; }
+.ad-colpick .ad-pickbtn { width: auto; min-height: 44px; padding: 8px 12px; font-size: 14px; }
+.ad-colpick .ad-pickpanel { right: auto; width: 260px; max-width: calc(100vw - 2 * var(--ad-pad)); }
+.ad-colpick .ad-pickrow input:disabled { opacity: 0.6; }
+.ad-colpick .ad-pickrow .n { font-size: 12px; }
+.ad-colpick-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 4px 6px 6px;
+  border-top: 1px solid var(--line);
+}
+.ad-colpick-foot .ad-note { margin: 0; font-size: 12px; }
+/* With columns hidden the table no longer needs the 560px floor, which is what
+   forced the sideways scroll on a phone. If the chosen columns are still wider
+   than the screen, the wrap scrolls as before. Names and communities may wrap
+   here so the six phone columns fit a 360-414px screen. */
+.ad-orders-table.is-trimmed { min-width: 0; }
+.ad-orders-table.is-trimmed .ad-col-customer,
+.ad-orders-table.is-trimmed .ad-col-community { white-space: normal; min-width: 64px; }

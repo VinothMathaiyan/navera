@@ -677,6 +677,7 @@ export default function AdminDashboard() {
             />
           ) : (
             <AllOrders
+              adminEmail={session?.email}
               orders={allOrders}
               settings={settings}
               loading={loading}
