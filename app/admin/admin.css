@@ -660,7 +660,11 @@
   border-radius: var(--r);
   padding: 14px 15px 13px;
 }
-.ad-order.is-cancelled { opacity: 0.62; }
+/* Cancelled orders now stay on record (2026-12-11) and carry Restore and
+   Delete controls, so the card is no longer faded with opacity — that took the
+   buttons' text under AA. A dashed border and a greyer ground say "not live"
+   instead, and the red "Cancelled" line says it in words. */
+.ad-order.is-cancelled { border-style: dashed; background: #f1eee4; }
 
 .ad-order-top {
   display: flex;
@@ -2496,6 +2500,375 @@
   background: var(--card);
 }
 .ad-dl-attn .ad-dl-done-t { color: var(--danger); width: 100%; text-align: left; }
+/* ---------------- admin round 1 (2026-12-11) ----------------
+
+   Order source, the customer's payment choice, wallet state, cancel/delete and
+   milk sourced. Appended so nothing above moved. */
+
+.ad-src.src-app { background: #e3e8f6; color: #22346b; }
+.ad-src.src-weekly { background: #f1e2f0; color: #5a2453; }
+
+.ad-paychoice {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-weight: 600;
+  border-radius: 100px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+.ad-paychoice.pc-wallet { border-color: #b7ddc0; color: #1a5c33; }
+.ad-paychoice.pc-upi { border-color: #c5cdea; color: #22346b; }
+
+/* Collect on the doorstep. Never colour alone: it is a sentence. */
+.ad-short {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ad-notice {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: var(--r-s);
+  background: #dcf3e0;
+  color: #1a5c33;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ad-order-why { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* Smaller than Cancel, on purpose: it is the action with no way back. */
+.ad-delete-link { font-size: 12px; margin-left: 16px; }
+.ad-order.is-cancelled .ad-delete-link { margin-left: 0; }
+
+/* All Orders: payment choice and wallet state under the payment cell. */
+.ad-table .ad-short { margin-top: 3px; white-space: normal; }
+
+/* Edit on a paid order: the reason items and total are locked. */
+.ad-note.ad-locked {
+  margin-top: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-s);
+  background: #fdecc8;
+  color: var(--cocoa);
+  font-weight: 600;
+}
+
+/* ---------------- More tab (round 2, 2026-12-11) ----------------
+
+   Weekly plans, wallet, day requests, ratings. Appended so nothing above
+   moved; every selector is new.
+
+   More sits in the header beside Sign out, not in the tab row: a fifth tab
+   ended at 430px on a 360px screen. The tab row is untouched. */
+.ad-top-actions { display: flex; align-items: center; gap: 8px; }
+.ad-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  background: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  color: var(--cream);
+  border-radius: var(--r-s);
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-more:hover { border-color: var(--mustard); color: var(--mustard); }
+.ad-more[aria-pressed="true"] { background: var(--cream); color: var(--green); border-color: var(--cream); }
+
+.ad-count {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.ad-filter .ad-count { margin-left: 6px; }
+
+.ad-mo-switch { flex-wrap: wrap; }
+
+.ad-mo-card {
+  margin-top: 11px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  padding: 14px 15px 13px;
+}
+.ad-orderlist > .ad-mo-card { margin-top: 0; }
+.ad-mo-card.plan-paused { border-left: 4px solid var(--mustard); }
+.ad-mo-card.plan-cancelled,
+.ad-mo-card.is-done { border-style: dashed; background: #f1eee4; }
+
+.ad-status.st-plan-active { background: #dcf3e0; color: #1a5c33; }
+.ad-status.st-plan-paused { background: #fdecc8; color: var(--cocoa); }
+.ad-status.st-plan-cancelled { background: #f6e3de; color: var(--danger); }
+
+.ad-mo-sub { margin-top: 6px; font-size: 13.5px; color: var(--muted); }
+.ad-mo-date { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.ad-mo-stars { margin-top: 8px; font-size: 18px; letter-spacing: 2px; color: var(--mustard-dk); }
+
+.ad-mo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.ad-mo-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-mo-tick input { width: 22px; height: 22px; accent-color: var(--green); }
+
+.ad-wa.ad-mo-wa {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+.ad-mo-gap { margin-top: 30px; }
+.ad-mo-search { display: flex; align-items: flex-end; gap: 9px; }
+.ad-mo-search .field { flex: 1 1 auto; margin: 0; }
+.ad-mo-search .ad-step { flex: 0 0 auto; min-width: 80px; }
+
+.ad-mo-results { list-style: none; margin: 10px 0 0; padding: 0; }
+.ad-mo-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--card);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ad-mo-pick span { font-size: 13px; color: var(--muted); }
+
+.ad-mo-wallet {
+  margin-top: 12px;
+  padding: 14px 15px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.ad-mo-credit { margin-top: 16px; }
+.ad-mo-full { width: 100%; margin-top: 10px; }
+.ad-mo-table { min-width: 520px; }
+.ad-mo-table td.is-neg { color: var(--danger); }
+
+/* Four sections, two per row on a phone so none is squeezed; one row from md. */
+.ad-mo-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* The fifth, Send notification (2026-12-18), takes a whole row on a phone. */
+.ad-mo-switch > :nth-child(5) { grid-column: 1 / -1; }
+@media (min-width: 768px) {
+  .ad-mo-switch { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ad-mo-switch > :nth-child(5) { grid-column: auto; }
+}
+
+/* ---------------- More → Send notification (2026-12-18) ---------------- */
+.ad-nt .field { position: relative; }
+.ad-nt textarea { width: 100%; resize: vertical; font: inherit; }
+.ad-nt-n { display: block; text-align: right; font-size: 12.5px; color: var(--green-soft); margin-top: 3px; }
+.ad-nt-prev { margin-top: 14px; }
+.ad-nt-prevh { font-size: 13px; font-weight: 600; color: var(--green-soft); margin-bottom: 6px; }
+.ad-nt-phone {
+  background: #20262a;
+  border-radius: 22px;
+  padding: 18px 12px;
+  max-width: 360px;
+}
+.ad-nt-card {
+  background: #f4f4f2;
+  color: #1c1c1c;
+  border-radius: 16px;
+  padding: 11px 13px;
+  font-family: system-ui, sans-serif;
+}
+.ad-nt-app { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #555; }
+.ad-nt-ic {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #1F4D2B; color: #fff;
+  display: grid; place-items: center;
+  font-size: 11px; font-weight: 700;
+}
+.ad-nt-t { font-weight: 700; font-size: 14.5px; margin-top: 6px; overflow-wrap: anywhere; }
+.ad-nt-b { font-size: 14px; margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------------- Deliver → Start delivery (2026-12-18) ---------------- */
+.ad-sd-go { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 4px; }
+.ad-sd-go .ad-sd-btn { width: auto; min-height: 48px; padding-inline: 22px; margin: 0; }
+.ad-sd-go-sub { font-size: 13.5px; color: var(--green-soft); }
+.ad-sd-note { font-size: 14px; }
+.ad-sd-none { font-weight: 600; }
+.ad-sd-list { list-style: none; margin: 10px 0 14px; padding: 0; }
+.ad-sd-row {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 56px; padding: 6px 4px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+}
+.ad-sd-row input { width: 22px; height: 22px; accent-color: var(--green); flex: none; }
+.ad-sd-row label { flex: 1; display: flex; flex-direction: column; min-height: 44px; justify-content: center; cursor: pointer; }
+.ad-sd-name { font-weight: 600; font-size: 15.5px; color: var(--green-deep); }
+.ad-sd-state { font-size: 13.5px; color: var(--green-soft); }
+.ad-sd-state.is-started { color: var(--green); font-weight: 600; }
+.ad-sd-row.is-off label { cursor: default; }
+.ad-sd-confirm { margin-bottom: 10px; }
+.ad-sd-close { width: 100%; margin-top: 8px; min-height: 44px; }
+
+/* ---------------- round 3 (2026-12-11): apartment days, packs ---------------- */
+
+/* The days editor opens under its community's row, full width. */
+.ad-days-edit {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ad-days-edit .ad-days { margin: 4px 0; }
+.ad-days-warn {
+  margin: 4px 0;
+  padding: 9px 11px;
+  border-radius: var(--r-s);
+  background: #fdecc8;
+  color: var(--cocoa);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+/* Not colour alone: it is a word. */
+.ad-owndays {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ad-area .ad-notice { margin-top: 6px; }
+
+.ad-kind {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--sage);
+  color: var(--green-deep);
+}
+.ad-kind.kind-ghee { background: #fdecc8; color: var(--cocoa); }
+
+.ad-pack-add {
+  margin-top: 12px;
+  padding: 14px 15px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.ad-pack-add .ad-sub { margin-top: 0; }
+.ad-pack-noweekly { align-self: end; margin: 0 0 12px; }
+.ad-pack-addbtn { margin-top: 4px; }
+
+/* ---------------------------------------------- app features on the new
+   layout (2026-12-16): Plan / Deliver rows, Customers detail, More picks */
+
+/* The typed address of an "Other" order, under the name. */
+.ad-dl-addr {
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ad-dl-state.is-wallet { color: #1a5c33; font-weight: 600; }
+
+.ad-pl-tag.is-src { background: #e6eefc; color: #1d3f7a; }
+.ad-pl-tag.is-short { background: #fde8d8; color: #7a2e0a; white-space: normal; }
+.ad-pl-tag.is-cancel { background: #eee9e2; color: #5a4a3a; }
+.ad-pl-row.is-cancelled .ad-dl-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+.is-deleted,
+.ad-pl-row.is-deleted .ad-dl-name { color: var(--muted); }
+.ad-table tr.is-deleted th,
+.ad-table tr.is-deleted td { color: var(--muted); background: #f3f1ec; }
+.ad-pl-why { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* Delete for good / Delete customer: smaller than Cancel and set apart,
+   because it is the action with no way back. Still a 44px target. */
+.ad-pl-delete {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #8a1f12;
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ad-pl-delete:disabled { opacity: 0.6; cursor: default; }
+
+/* Customers: the name opens the detail. Looks like the name, works as a
+   44px button. */
+.ad-cu-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line, #d8d2c6);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ad-cu-facts { margin: 12px 0; display: grid; gap: 6px; }
+.ad-cu-facts div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.ad-cu-facts dt { color: var(--muted); }
+.ad-cu-facts dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.ad-cu-delete { display: flex; margin: 10px auto 0; }
+.ad-cu-detail .ad-confirm { margin-top: 12px; }
+
+/* More → Add credit: quick notes under the note box. */
+.ad-mo-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 
 /* ---------------- Scan button on every admin view (2026-12-17) ----------------
    Round, bottom-right, above the safe area. The page gets extra bottom room so
@@ -2614,3 +2987,20 @@
 .ad-rsend-bar > span { flex: 1 1 100%; }
 .ad-rsend-bar-acts { display: flex; gap: 8px; flex: 1 1 100%; }
 .ad-rsend-bar-acts .ad-dl-btn { flex: 1 1 0; width: auto; min-width: 0; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Send notification › Type (2026-12-19): two radio rows, News / offer first */
+.ad-nt-type { border: 0; margin: 0 0 12px; padding: 0; min-width: 0; }
+.ad-nt-type legend { padding: 0; margin-bottom: 2px; font-size: 13px; color: var(--muted); }
+.ad-nt-type .ad-mo-tick { display: flex; align-items: flex-start; padding: 8px 0; margin: 0; font-weight: 400; line-height: 1.4; }
+.ad-nt-type .ad-mo-tick input { flex: none; margin: 0; }
+.ad-nt-type .ad-mo-tick b { font-weight: 700; }
+
+/* Customers on Other → a real apartment (2026-12-19) */
+.ad-cu-otherlist .ad-dl-name .ad-cu-name { font-weight: 700; }
+.ad-cu-move { margin: 14px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ad-cu-move h3 { font-size: 15px; margin: 0 0 8px; color: var(--green-deep); }
+.ad-other-match { margin-top: 16px; }
+.ad-other-matchlist .ad-dl-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 12px; }
+.ad-other-matchlist .ad-mo-tick { flex: 1 1 220px; font-weight: 600; }
+.ad-other-matchlist .ad-mo-tick small { display: block; font-weight: 400; }
+.ad-other-flat { flex: 0 1 140px; margin-bottom: 0; }

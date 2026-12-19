@@ -16,10 +16,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import {
+  addressLine,
   amountOf,
   buildCollect,
   buildRound,
   packText,
+  payState,
   rowKind,
 } from "./deliver-round";
 import { PAY_PHONE, PAYEE_NAME, QR_IMAGE, UPI_ID } from "./upi";
@@ -35,6 +37,17 @@ import {
   templateOf,
   waLink,
 } from "./reminder-template";
+import {
+  confirmText as startConfirmText,
+  defaultTicks,
+  deliveryGroups,
+  groupStatus,
+  ordersText,
+  startDelivery,
+  startedText,
+  startPlan,
+  undoStartDelivery,
+} from "./start-delivery";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -63,14 +76,6 @@ function CallLink({ phone, name }) {
       <span className="ad-dl-call-n">{phoneText(phone)}</span>
     </a>
   );
-}
-
-const PAY_LABEL = { upi: "Paid (UPI)", cash: "Paid (Cash)" };
-
-function stateText(o) {
-  if (o.order_type === "sample") return "Sample";
-  if (o.payment_status === "paid") return PAY_LABEL[o.payment_method] ?? "Paid";
-  return "Pay later";
 }
 
 /* Full-screen scanner. Native <dialog>: the page behind can't be tapped and
@@ -261,16 +266,125 @@ function ReminderBox({ settings, first, dayLabel, onSaved, onExpired }) {
   );
 }
 
+/* Start delivery (2026-12-18): ONE action for the evening, never one per
+   customer. A sheet lists the date's apartments (and "Other"), each with a
+   tick and its order count, all ticked by default; one confirm moves every
+   confirmed / preparing order of the ticked ones to dispatched in a single
+   update, and the database tells each app customer "On the way 🚚". An
+   apartment already started reads "On the way ✓" with the time, and can be
+   ticked again for orders added after. See ./start-delivery.js. */
+function StartDeliverySheet({ groups, dateLabel, timezone, busy, error, onStart, onClose }) {
+  const ref = useRef(null);
+  const [ticked, setTicked] = useState(() => defaultTicks(groups));
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  const startable = groups.filter((g) => g.startable.length > 0);
+  const plan = startPlan(groups, ticked);
+  const allTicked = startable.length > 0 && startable.every((g) => ticked.has(g.name));
+  const toggle = (name) =>
+    setTicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  return (
+    <dialog
+      ref={ref}
+      className="ad-dup ad-sd"
+      aria-labelledby="ad-sd-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      <h2 id="ad-sd-title">Start delivery · {dateLabel}</h2>
+      <p className="ad-sd-note">
+        Tick the apartments the round is leaving for. Each customer with the app gets
+        “On the way 🚚”. Delivered and paid work as before.
+      </p>
+      {startable.length === 0 ? (
+        <p className="ad-sd-none">Nothing left to start for {dateLabel}.</p>
+      ) : (
+        <label className="ad-bulk-all">
+          <input
+            type="checkbox"
+            checked={allTicked}
+            disabled={confirming || busy}
+            onChange={() => setTicked(allTicked ? new Set() : new Set(startable.map((g) => g.name)))}
+          />
+          <span>{allTicked ? "All selected" : "Select all"}</span>
+        </label>
+      )}
+      <ul className="ad-sd-list">
+        {groups.map((g, i) => {
+          const can = g.startable.length > 0;
+          const id = `ad-sd-${i}`;
+          return (
+            <li key={g.name} className={"ad-sd-row" + (can ? "" : " is-off")}>
+              <input
+                id={id}
+                type="checkbox"
+                checked={can && ticked.has(g.name)}
+                disabled={!can || confirming || busy}
+                onChange={() => toggle(g.name)}
+              />
+              <label htmlFor={id}>
+                <span className="ad-sd-name">{g.name || "No community"}</span>
+                <span className={"ad-sd-state" + (g.onTheWay > 0 || g.startedAt ? " is-started" : "")}>
+                  {groupStatus(g, timezone)}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <div className="ad-err" role="alert">{error}</div>}
+      {confirming ? (
+        <div className="ad-confirm ad-sd-confirm" role="alert">
+          <span>{startConfirmText(plan)}</span>
+          <div className="ad-confirm-actions">
+            <button type="button" className="ad-step is-primary" disabled={busy} onClick={() => onStart(plan)}>
+              {busy ? "Starting…" : "Yes, start"}
+            </button>
+            <button type="button" className="ad-step" disabled={busy} onClick={() => setConfirming(false)}>
+              Go back
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="cta"
+          disabled={plan.ids.length === 0}
+          onClick={() => setConfirming(true)}
+        >
+          {plan.ids.length ? `Start delivery · ${ordersText(plan.ids.length)}` : "Start delivery"}
+        </button>
+      )}
+      <button type="button" className="ad-ghost ad-sd-close" disabled={busy} onClick={onClose}>
+        Close
+      </button>
+    </dialog>
+  );
+}
+
 function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
   const c = order.customer ?? {};
   const kind = rowKind(order);
   const delivered = order.status === "delivered";
+  const address = addressLine(order);
   return (
     <li className={"ad-dl-row" + (order.order_type === "sample" ? " is-sample" : "")}>
       <div className="ad-dl-who">
         <div className="ad-dl-name">
-          <strong>{c.flat || "—"}</strong> · {c.name ?? "—"}
+          {c.flat ? <><strong>{c.flat}</strong> · </> : address ? null : <><strong>—</strong> · </>}
+          {c.name ?? "—"}
         </div>
+        {address && <div className="ad-dl-addr">{address}</div>}
         {showDate && (
           <div className="ad-dl-meta">
             <strong>For {earlierDay(order.delivery_date)}</strong> · {order.reference}
@@ -280,10 +394,13 @@ function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
           {packText(order.items) || "no packs"} ·{" "}
           {order.order_type === "sample" ? "Sample" : rupees(amountOf(order))}
           {delivered && order.order_type !== "sample" && (
-            <> · <span className="ad-dl-state">{stateText(order)}</span></>
+            <> · <span className="ad-dl-state">{payState(order)}</span></>
           )}
           {delivered && order.order_type === "sample" && (
             <> · <span className="ad-dl-state">Delivered</span></>
+          )}
+          {!delivered && kind === "wallet" && (
+            <> · <span className="ad-dl-state is-wallet">Paid from wallet</span></>
           )}
           {!delivered && kind === "done" && order.order_type !== "sample" && (
             <> · <span className="ad-dl-state">already paid</span></>
@@ -374,6 +491,35 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
     [orders, today]
   );
   const [openOverdue, setOpenOverdue] = useState(false);
+  // Start delivery: the sheet, and its own error (shown inside it).
+  const timezone = settings?.timezone ?? "Asia/Kolkata";
+  const groups = useMemo(() => deliveryGroups(orders, date), [orders, date]);
+  const toStart = groups.reduce((n, g) => n + g.startable.length, 0);
+  const [startOpen, setStartOpen] = useState(false);
+  const [startError, setStartError] = useState(null);
+
+  async function doStart(plan) {
+    setBusy(true);
+    setStartError(null);
+    try {
+      const r = await startDelivery(db, plan.ids);
+      setStartOpen(false);
+      await onRefresh();
+      if (r.moved.length === 0) {
+        setError("Nothing was started: those orders had already moved on. The list is up to date now.");
+        return;
+      }
+      setUndo({
+        text: startedText(r.moved.length, plan.places),
+        fn: () => undoStartDelivery(db, r.moved),
+      });
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setStartError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const activeArea = round.communities.some((c) => c.name === area) ? area : "";
   const shownCommunities = activeArea
     ? round.communities.filter((c) => c.name === activeArea)
@@ -433,6 +579,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
         : { status: "delivered" };
     const name = order.customer?.name ?? order.reference;
     const label =
+      rowKind(order) === "wallet" ? "delivered, paid from wallet" :
       how === "upi" ? "delivered, paid by UPI" :
       how === "cash" ? "delivered, paid in cash" :
       how === "later" ? "delivered, pay later" : "delivered";
@@ -454,7 +601,23 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
   async function doUndo() {
     const u = undo;
     setUndo(null);
-    if (u) await run(u.revert);
+    if (!u) return;
+    if (!u.fn) {
+      await run(u.revert);
+      return;
+    }
+    // Start delivery's Undo: each order back to its own status.
+    setBusy(true);
+    setError(null);
+    try {
+      await u.fn();
+      await onRefresh();
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired();
+      else setError(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const dayChoices = [
@@ -528,6 +691,24 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
             </div>
           </div>
 
+          {round.total > 0 && (
+            <div className="ad-sd-go">
+              <button
+                type="button"
+                className="cta ad-sd-btn"
+                onClick={() => {
+                  setStartError(null);
+                  setStartOpen(true);
+                }}
+              >
+                Start delivery
+              </button>
+              <span className="ad-sd-go-sub">
+                {toStart > 0 ? `${ordersText(toStart)} not on the way yet` : "All on the way"}
+              </span>
+            </div>
+          )}
+
           {round.communities.length > 1 && (
             <div className="ad-datequick-row ad-dl-areas" role="group" aria-label="Community">
               <button type="button" className="ad-filter" aria-pressed={activeArea === ""} onClick={() => setArea("")}>
@@ -573,11 +754,16 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
                 <p className="ad-dl-alldone">All delivered here.</p>
               )}
 
+              {c.isOther && c.leftCount > 0 && (
+                <p className="ad-note">Outside the apartments. Address under each name; tap Call if it is unclear.</p>
+              )}
               {c.blocks.map((b) => (
                 <div key={b.block} className="ad-dl-block">
-                  <div className="ad-dl-block-h">
-                    {b.block === "Other" ? "Other" : `Block ${b.block}`} · {b.orders.length}
-                  </div>
+                  {!c.isOther && (
+                    <div className="ad-dl-block-h">
+                      {b.block === "Other" ? "Other" : `Block ${b.block}`} · {b.orders.length}
+                    </div>
+                  )}
                   <ul className="ad-dl-list">
                     {b.orders.map((o) => (
                       <OrderRow key={o.id} order={o} busy={busy} onAct={act} onScan={setScanFor} onRemind={onRemind} />
@@ -684,7 +870,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
                     <strong>{p.name}</strong> · {rupees(p.total)}
                   </div>
                   <div className="ad-dl-meta">
-                    {[p.area, p.flat].filter(Boolean).join(", ") || "—"} ·{" "}
+                    {[p.area, p.flat, p.address].filter(Boolean).join(", ") || "—"} ·{" "}
                     {p.orders.map((o) => `${o.reference} (${short(o.delivery_date)})`).join(", ")}
                   </div>
                 </div>
@@ -742,6 +928,18 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
             )}
           </div>
         </div>
+      )}
+
+      {startOpen && (
+        <StartDeliverySheet
+          groups={groups}
+          dateLabel={short(date)}
+          timezone={timezone}
+          busy={busy}
+          error={startError}
+          onStart={doStart}
+          onClose={() => setStartOpen(false)}
+        />
       )}
 
       {scanFor && (
