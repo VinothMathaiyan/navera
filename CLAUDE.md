@@ -1964,3 +1964,28 @@ must not reach `main` before live has them.
     `dispatched` — one already marked Delivered stays delivered.
   - Delivered / paid at the door are unchanged: dispatched orders stay "to
     deliver" in the round. `dispatched_at` is now in `ALL_ORDERS_SELECT`.
+
+## Notification type and customers on "Other" — 2026-12-19 (branch `feat/admin-app-features`)
+
+DEV-only, like the rest of this branch. All three are DEV definer functions
+that check `is_admin()` (called through `adminRpc`); none was added here.
+
+- **Send notification › Type** (`notify-rules.js` `TYPES`): News / offer
+  (default) sends `p_important = false` — only customers with `notify_offers`
+  not false (the function reads `coalesce(notify_offers, true)`, and the
+  review count uses the same filter); Important sends `true` — everyone. The
+  confirm names the type; the answer reads "Sent to N customers" from `queued`.
+- **Customers on Other** (`OtherArea.js`, rules in `other-area-rules.js`,
+  pinned by `tests/other-area-rules.test.mjs`).
+  `admin_other_area_customers(p_search)` lists them (empty = all; otherwise a
+  case-insensitive contains on other_area_name + address_line);
+  `admin_move_customer_area(p_customer_id, p_area_id, p_flat)` moves one,
+  clears the Other text, keeps the flat when `p_flat` is null, and moves only
+  confirmed / preparing orders (delivered and cancelled stay as they were).
+  - Customers › Apartment: Other — the list, read from the function, not from
+    orders, so someone on Other with no orders still shows.
+  - A customer's detail shows Move to apartment only when they are in that list.
+  - Settings › Communities: after Add, "Customers on Other who may live here",
+    searched by the first word of the new name ("Abhinav" for "Abhinav Garden"),
+    all unticked. "See everyone on Other" opens Customers with the filter on
+    (the dashboard holds that choice).
