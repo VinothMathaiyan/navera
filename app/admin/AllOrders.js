@@ -23,6 +23,7 @@ import {
   isPending,
   isSale,
   PAYMENT_CHOICES,
+  PICKABLE_PAYMENT_CHOICES,
   paymentChoice,
   paymentWrite,
 } from "./payments";
@@ -36,6 +37,15 @@ import {
 import StatusPicker from "./StatusPicker";
 import ColumnPicker from "./ColumnPicker";
 import { defaultColumns, loadColumns, saveColumns, sameColumns, toggleColumn } from "./columns";
+import {
+  isWalletHeld,
+  isWalletPaid,
+  isWalletShort,
+  PAYMENT_CHOICE_LABEL,
+  refundOnCancel,
+  SOURCE_BADGE,
+} from "./order-rules";
+import { addressOf, isOtherOrder } from "./deliver-round";
 import { DATE_PRESETS, countPacks, presetRange } from "./date-presets";
 import { BULK_ACTIONS, idChunks, idFilter, planBulk, undoWrites } from "./bulk";
 import {
@@ -104,6 +114,10 @@ function community(customer) {
   return area || flat || "—";
 }
 
+// The typed address of an "Other" order (2026-12-16), shown under the
+// community wherever a flat is shown. An Other order with none says so.
+const addressText = (o) => addressOf(o) || (isOtherOrder(o) ? "Address on WhatsApp" : "");
+
 // The community an order sits under: the same value the Community column
 // prints, so the filter and the table can never disagree about who is in it.
 // Empty string when an order has none, which the filter simply never matches.
@@ -122,10 +136,25 @@ const PAYMENT_LABEL = { pending: "Payment pending", paid: "Paid" };
 
 function paymentText(order) {
   if (order.order_type === "sample") return "—";
+  if (order.status === "cancelled" && refundOnCancel(order) > 0) {
+    return `Refunded ${rupees(refundOnCancel(order))} to wallet`;
+  }
+  if (isWalletPaid(order)) return "Paid (Wallet)";
   if (order.payment_status === "paid") {
     return order.payment_method ? `Paid (${order.payment_method})` : "Paid";
   }
+  if (isWalletHeld(order)) return "Wallet — taken when delivered";
   return "Pending";
+}
+
+// The customer's own choice (app and weekly orders), plus the short warning.
+function choiceText(order) {
+  const parts = [];
+  if (order.payment_choice && order.order_type !== "sample") {
+    parts.push(PAYMENT_CHOICE_LABEL[order.payment_choice] ?? order.payment_choice);
+  }
+  if (isWalletShort(order)) parts.push("Wallet short — collect on delivery");
+  return parts.join(" · ");
 }
 
 // A CSV, not a real .xlsx: it opens in Excel or Sheets on a double-click,
@@ -134,8 +163,8 @@ function paymentText(order) {
 // workbook is ever wanted instead, that is a separate, bigger ask.
 function toCSV(rows, timezone) {
   const header = [
-    "Order", "Placed", "Delivery date", "Customer", "Phone", "Community",
-    "Pack", "Type", "Status", "Payment", "Source", "Total (Rs)",
+    "Order", "Placed", "Delivery date", "Customer", "Phone", "Community", "Address",
+    "Pack", "Type", "Status", "Payment", "Customer chose", "Source", "Total (Rs)",
   ];
   const escape = (v) => {
     const s = String(v ?? "");
@@ -152,10 +181,12 @@ function toCSV(rows, timezone) {
         c.name ?? "—",
         c.phone ?? "—",
         community(c),
+        addressText(o),
         packSummary(o.items),
         o.order_type === "sample" ? "Sample" : "Sale",
         STATUS_LABEL[o.status] ?? o.status,
         paymentText(o),
+        choiceText(o),
         SOURCE_LABEL[o.source] ?? o.source,
         Number(o.total ?? 0).toFixed(2),
       ]
@@ -256,7 +287,8 @@ function ConfirmChange({ ask, onYes, onNo }) {
             {ask.order.reference} · {c.name ?? "—"}
           </strong>
           <span>
-            {community(c)} · for {short(ask.order.delivery_date)}
+            {community(c)}
+            {addressText(ask.order) && ` · ${addressText(ask.order)}`} · for {short(ask.order.delivery_date)}
           </span>
         </li>
       </ul>
@@ -824,8 +856,10 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
       <p className="ad-note">
         Every order ever placed, across every delivery date — the record of
         what happened, not the tonight&apos;s-batch view. Pick a status or a
-        payment in the table and it asks you to confirm before saving. To cancel an order or
-        set a reminder, use Plan or Deliver.
+        payment in the table and it asks you to confirm before saving. To cancel, restore or
+        delete an order, use ⋯ on Plan (Find an order reaches any recent one); for a
+        reminder, use Deliver. Wallet orders have no payment drop-down: the wallet is
+        charged automatically when the order is marked Delivered.
       </p>
 
       <div className="ad-datequick" role="group" aria-label="Delivery date">
@@ -1068,7 +1102,10 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                   <>
                     {/* A sample has nothing to collect, and the database
                         would refuse to mark it paid. */}
-                    {!isSale(o) || isCancelled(o) ? (
+                    {/* Wallet money moves only through the database, so a
+                        wallet-paid or wallet-held order gets no drop-down;
+                        "Paid (Wallet)" is a display value, never a pick. */}
+                    {!isSale(o) || isCancelled(o) || isWalletPaid(o) || isWalletHeld(o) ? (
                       paymentText(o)
                     ) : (
                       <select
@@ -1083,12 +1120,20 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                         disabled={saving !== null}
                         onChange={(e) => changePayment(o, e.target.value)}
                       >
-                        {PAYMENT_CHOICES.map((c) => (
+                        {PICKABLE_PAYMENT_CHOICES.map((c) => (
                           <option key={c.value} value={c.value}>
                             {c.label}
                           </option>
                         ))}
                       </select>
+                    )}
+                    {o.payment_choice && isSale(o) && (
+                      <span className="ad-table-sub">
+                        chose {PAYMENT_CHOICE_LABEL[o.payment_choice] ?? o.payment_choice}
+                      </span>
+                    )}
+                    {isWalletShort(o) && (
+                      <span className="ad-short">Wallet short — collect on delivery</span>
                     )}
                   </>
                 );
@@ -1108,15 +1153,20 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                     </th>
                     {showCol("placed") && <td>{placedDate(o.created_at, timezone)}</td>}
                     {showCol("delivery") && <td className="ad-col-delivery">{short(o.delivery_date)}</td>}
-                    {showCol("customer") && <td className="ad-col-customer">
+                    {showCol("customer") && <td className={"ad-col-customer" + (c.deleted_at ? " is-deleted" : "")}>
                       {c.name ?? "—"}
-                      {c.phone && (
+                      {c.phone && !c.deleted_at && (
                         <a className="ad-table-sub ad-tel" href={`tel:+91${c.phone}`} aria-label={`Call ${c.name ?? "customer"}, ${c.phone}`}>
                           {c.phone}
                         </a>
                       )}
                     </td>}
-                    {showCol("community") && <td className="ad-col-community">{community(c)}</td>}
+                    {showCol("community") && (
+                      <td className={"ad-col-community" + (c.deleted_at ? " is-deleted" : "")}>
+                        {community(c)}
+                        {addressText(o) && <span className="ad-table-sub">{addressText(o)}</span>}
+                      </td>
+                    )}
                     {showCol("pack") && <td>{packSummary(o.items)}</td>}
                     {stackPay ? (
                       <td className="ad-col-stack">
@@ -1131,7 +1181,15 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                         {showCol("payment") && <td>{paymentCell}</td>}
                       </>
                     )}
-                    {showCol("source") && <td>{SOURCE_LABEL[o.source] ?? o.source}</td>}
+                    {showCol("source") && (
+                      <td>
+                        {SOURCE_BADGE[o.source] ? (
+                          <span className={`ad-src src-${o.source}`}>{SOURCE_BADGE[o.source]}</span>
+                        ) : (
+                          SOURCE_LABEL[o.source] ?? o.source
+                        )}
+                      </td>
+                    )}
                     {showCol("total") && <td className="num">{rupees(o.total)}</td>}
                   </tr>
                 );

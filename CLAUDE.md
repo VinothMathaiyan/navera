@@ -35,6 +35,17 @@ says "Fresh Paneer, Every Week" instead of subscription.
   Build, or test with a real person. If asked to re-review the plan, say so
   and propose building instead.
 
+## Supabase DEV project — test against this, never the live one
+
+Since 2026-12-11 there is a DEV project, ref `rnwsmaktsklyyceyjtga`, with the
+live schema plus the app's additions (wallet, weekly, app orders). Local work
+reads it through a git-ignored `.env.local` setting `NEXT_PUBLIC_SUPABASE_URL`
+/ `NEXT_PUBLIC_SUPABASE_KEY`; Vercel **preview** deployments use the same DEV
+values, and production stays on the live project below. **Never point a test
+at the live project.** Test orders on DEV carry `ADMIN-R1 TEST` (or similar)
+in `notes`; one with a wallet ledger entry cannot be deleted (the ledger's
+foreign key is `ON DELETE RESTRICT`), so it stays as a cancelled row.
+
 ## Supabase — already live, do not recreate
 
 - Project: **Navera**, ref `vslcxoshqwlomdrdpmqx`, region `ap-south-1` (Mumbai)
@@ -411,6 +422,10 @@ plus a valid mixed-pack order — all passed before this was trusted.
   - Both test orders and the test customer were deleted afterwards so the milk
     forecast stays honest. **`order_reference_seq` now sits at 15**, so the
     next real order is NAV-016 — the gap is testing, not lost orders.
+- **Tests: `npm test`** runs `tests/*.test.mjs` with Node's built-in runner
+  (forecast counting and the order rules; no dependency). `tests/resolve.mjs`
+  lets Node load the app's extensionless imports. Added 2026-12-11 — the
+  earlier "N maths cases" in this file were run ad hoc and never committed.
 - `.claude/launch.json` already carries a `navera-dev` config, so
   `preview_start` can run the dev server by that name. Note that `npm run
   build` and `next dev` share `.next/`: running a build while the dev server
@@ -464,6 +479,17 @@ a real signed-in user. Admin signs in with Supabase Auth and queries the
 tables directly — the `admin manages X` policies (`ALL` / `to authenticated`
 / `USING true`) plus full table GRANTs to `authenticated` cover every table.
 **Do not add SECURITY DEFINER functions for admin features.**
+
+**The one exception is wallet money (2026-12-11).** The wallet ledger is
+append-only, so anything that can move wallet money goes through a
+`SECURITY DEFINER` function that checks `public.is_admin()` itself:
+`admin_cancel_order(p_order_id)`, `admin_delete_order(p_order_id)`,
+`admin_wallet_adjust(p_customer_id, p_amount, p_type, p_note)` and
+`admin_wallet_summary(p_customer_id)`. The admin calls them through `adminRpc`
+in `lib/admin.js`. Nothing else in the admin should, and no new definer
+function should be added for a feature that does not touch wallet money.
+Admin access itself is now limited to the `admins` table via `is_admin()` —
+the `admin manages X` policies read `is_admin()`, not `USING true`.
 
 - `lib/admin.js` — password sign-in against `/auth/v1/token`, session in
   `localStorage`, proactive refresh a minute before expiry plus one retry on a
@@ -625,19 +651,29 @@ jobs is what made it unpredictable.
 
 - **STATUS is the only thing on the card that writes `orders.status`.** One
   row, advance and back, along `confirmed → preparing → dispatched →
-  delivered`. Cancel is separate, and **since 2026-11-03 it deletes the order
-  permanently** — founder decision: a cancelled order should not stay in the
-  database. It keeps its two-step confirmation, which now says plainly that the
-  order cannot be restored; there is no undo. It is a `DELETE` of the `orders`
-  row (`order_items` follow by `ON DELETE CASCADE`) that asks PostgREST to
-  return the deleted id, because a delete matching nothing answers `204` just
-  like one that worked and would look like success. The `cancelled` status
-  still exists in the schema and a legacy cancelled row still renders with a
-  Restore button, but nothing creates one any more. Side effects worth knowing:
-  a deleted order no longer counts toward `max_orders_per_phone_per_day`, and
-  the customer's private link to it opens the generic "This link didn't open"
-  page. The 13 cancelled orders that existed (NAV-007 … NAV-125) were deleted
-  the same day, along with the one customer whose only order was cancelled.
+  delivered`. Cancel is separate.
+- **Cancel keeps the order (founder decision, 2026-12-11).** This replaces the
+  2026-11-03 rule "Cancel deletes for good". Cancel calls
+  `admin_cancel_order`: the order stays, marked `cancelled`; a wallet hold is
+  released (holds are computed from live orders by `_wallet_reserved`, so the
+  status change is what releases it); and money already paid by **UPI or from
+  the wallet** goes back to the customer's wallet as a `refund` ledger entry.
+  Cash is not refunded by the function. The card says "Refunded ₹X to wallet"
+  when that happened. Cancel keeps a two-step confirmation.
+  - **Restore** stays for cancelled orders **not yet past the cutoff** (the
+    day before delivery at `settings.cutoff_time`, in `settings.timezone`).
+    It is refused for an order that was refunded to the wallet — restoring it
+    would give the customer the paneer and the money. Restoring a wallet order
+    checks `admin_wallet_summary` first; if balance − reserved no longer covers
+    it, it comes back `payment_choice 'cod'`, `wallet_short true`, the same way
+    the weekly job marks a short order.
+  - **Delete for good** is a separate, smaller action, shown only for unpaid
+    orders, with its own two-step confirmation. It calls `admin_delete_order`,
+    which refuses anything paid or with any wallet ledger entry; the
+    database's message is shown as written. `order_items` follow by cascade.
+  - The rules live in `app/admin/order-rules.js` (pure, "now" passed in).
+  - The 13 cancelled orders deleted on 2026-11-03 are gone for good; that was
+    the rule then.
 - **MESSAGE writes nothing, ever.** One WhatsApp button opening a menu of four
   templates — Confirm, Dispatch, Reminder (§21), Feedback (§27). All four are
   plain anchors to `wa.me`. **Dispatch no longer sets `status='dispatched'`.**
@@ -690,14 +726,14 @@ jobs is what made it unpredictable.
   does not read it and the WhatsApp templates no longer quote it — see the
   no-fixed-window rule. If anything ever starts rendering it to a customer,
   that is the retired promise coming back.
-- **TODO(subscriptions), deliberately left as a hook:** removing a delivery day
-  currently shows a warning only. Once weekly delivery exists it must become a
-  real check — look for active subscriptions on the removed weekday and make
-  the admin move or pause them before the save goes through. The comment sits
-  on the `removed` computation in `Settings.js`, which is where the check
-  belongs. There are no subscriptions today, so there is genuinely nothing to
-  check yet; do not ship weekly delivery without turning that warning into a
-  block.
+- **Removing a delivery day no longer needs a check here.** The old
+  TODO(subscriptions) planned to block the save while active plans sat on a
+  removed weekday. Instead, the database's `settings_days_changed` trigger
+  (and `area_days_changed` for an apartment's own days) moves stranded plans
+  to another day (`_move_stranded_plans`, `moved_reason 'day_stopped'`) and
+  flags orders already on the day (`_flag_orders_on_stopped_days`); the team
+  sees both in More → Day requests. Verified on DEV in a rolled-back
+  transaction, 2026-12-11. Moving back does **not** move a plan back.
 
 #### Forecast maths (`app/admin/forecast.js`)
 
@@ -713,6 +749,23 @@ jobs is what made it unpredictable.
   already handled = preparing | dispatched | delivered
   excluded        = cancelled
   ```
+
+  **`sourced_at` is not part of this rule.** The old `feat/admin-round-1`
+  branch took "milk sourced" orders out of milk to buy; that was **not**
+  ported. Instead (founder decision, 2026-12-16, settled 2026-12-17) **Start
+  batch also stamps `sourced_at`** on that delivery date's orders that are
+  `confirmed` or `preparing` and have no stamp yet, so the customer app's
+  tracker shows "Milk sourced". **Never dispatched, delivered or cancelled** —
+  a stamp later than the delivery would put the tracker out of order. In code
+  the stamp filters `status=eq.preparing`, because Start has just moved every
+  confirmed order there; a row still `confirmed` at that moment is one placed
+  in between, which Start did not move. The milk-to-buy
+  figures do not change: Start already takes those orders out by moving them
+  to `preparing`, and `computeForecast` never reads `sourced_at`. Both Start
+  buttons (Plan and the old Production table) go through
+  `app/admin/start-batch.js`; Undo puts the status back and clears
+  `sourced_at` only on the orders that Start stamped. Pinned by
+  `tests/forecast.test.mjs` and `tests/start-batch.test.mjs`.
 
   **Samples are counted like any other order.** `computeForecast` filters on
   `status` and nothing else, so a `confirmed` sample contributes its grams to
@@ -732,16 +785,9 @@ jobs is what made it unpredictable.
   whether the headline means "milk to buy" or "paneer still to make", because
   those differ the moment a batch is underway and the label says milk.
 - **`isNotStarted` asks a different question from `isToMake` and currently
-  selects the same orders.** `isToMake` is "is there milk still to buy for
-  this?"; `isNotStarted` is "can Start still move this row?" — Start PATCHes
-  `status=eq.confirmed`, so a day whose orders are all `preparing` has nothing
-  for it to do. Under today's rule both reduce to `status === 'confirmed'`, so
-  **the two counts are identical** — a property of the current rule, not an
-  invariant, and the rule moved `preparing` between them twice on 2026-08-20.
-  They are kept apart so that flip stays a one-line edit rather than a hunt for
-  which call site meant which question, and a test pins the equality so nobody
-  has to rediscover it. Collapsing them is a legitimate call if the duplication
-  ever reads as an accident.
+  selects the same orders** (both `status === 'confirmed'`). They are kept
+  apart so a future rule change stays a one-line edit; a test pins that they
+  are equal today.
 
   **Pass orders in raw — cancelled ones included — and never pre-filter at a
   call site.** Both screens used to call `computeForecast`, so the arithmetic
@@ -776,6 +822,188 @@ jobs is what made it unpredictable.
     `count(distinct customer_id)`.
   - Samples count, as they do everywhere in this module — no `order_type`
     filter.
+
+#### App, weekly and wallet orders on the admin — added 2026-12-11
+
+The customer app (separate from this repo) and the weekly job write orders
+with `source` `'app'` / `'weekly'`, a `payment_choice` (`cod` | `upi` |
+`wallet`), `wallet_short`, `subscription_id` and the step timestamps
+`sourced_at` / `prepared_at` / `dispatched_at` / `delivered_at`.
+`payment_method` can be `'wallet'`.
+
+- **Badges on every card and in All Orders:** App and Weekly source chips,
+  the customer's choice (Pay on delivery / Wallet / UPI), and **"Wallet short
+  — collect on delivery"**.
+- **Wallet payment is taken by the database, never by a control.** The
+  `orders_wallet_on_delivered` trigger debits the wallet when a wallet order
+  is marked Delivered. Such an order shows "Paid from wallet" with no payment
+  control; before delivery it shows "Wallet — taken when delivered", also with
+  no control. "Paid (Wallet)" exists in `PAYMENT_CHOICES` as a display value
+  only and is filtered out of every drop-down; `paymentWrite` throws on it.
+- **Short:** `wallet_short` is set when an order is made without enough in
+  the wallet, and — since 2026-12-11 — by the Delivered trigger when the
+  debit fails (it also logs `wallet_debit_failures`). The UI also treats a
+  delivered, still-pending wallet order as short, which covers rows from
+  before the trigger set the flag. Either way the normal Paid (cash/UPI)
+  choice applies. See `isWalletShort`.
+- **WhatsApp templates (2026-12-11):** Confirm, Reminder and Dispatch say
+  "Paid from your Navera wallet." when the order was paid from the wallet or
+  its choice is wallet and it is not short, "Already paid." when it was paid
+  by UPI, and "₹X to pay on delivery." otherwise. `paymentSentence` in
+  `order-rules.js`. Cash-paid orders still read "to pay on delivery" — not
+  part of the decision.
+- **A paid order's items and total cannot be edited (2026-12-11)**, whatever
+  the method. Edit shows "This order is paid. Cancel it to refund to the
+  wallet, then add a new order." and offers only a new delivery date, which
+  is the one field it still PATCHes. See `isEditLocked`.
+- **Nothing filters on `source`.** Production, the forecast and Money count app
+  and weekly orders exactly like any other. Weekly orders are created by the
+  `navera-weekly-orders` pg_cron job (`_create_due_weekly_orders`, every 15
+  minutes) after each cutoff, so they appear by themselves.
+- **Cancelled orders are no longer faded with opacity** — they now carry
+  Restore and Delete, and opacity took the button text under AA. A dashed
+  border and greyer ground mark them instead.
+
+#### More: weekly plans, wallet, day requests, ratings — added 2026-12-11 (round 2)
+
+`app/admin/More.js`, with every rule in `app/admin/more-rules.js` (pure,
+"today" passed in, pinned by `tests/more-rules.test.mjs`).
+
+- **It is a "More" button in the header beside Sign out, not a fifth tab.**
+  Measured in Chrome with the real CSS and fonts: a fifth tab ended at 430px on
+  a 360px screen, and the four tabs only just fit as it is. In the header,
+  More fits at 360 / 375 / 414 / 768 / 1280 with a two-digit badge, the header
+  stays 74px, and the four tabs measure exactly as before. At 320px (below the
+  360 floor) a two-digit badge wraps Sign out. Its badge is the open
+  day-request count, read on sign-in and updated as requests are ticked.
+- Inside, a 2×2 switch (one row from md): Weekly plans · Wallet · Day
+  requests (n) · Ratings.
+- **Weekly plans are read-only.** The per-delivery price is `planPrice`, the
+  same sum as the database's `_plan_total`: `subscription_items` only, each at
+  `subscriber_price` when set, else `price`. The legacy
+  `subscriptions.product_id` / `quantity` columns are ignored, as the weekly
+  job ignores them. `paused_until` is the day deliveries start again (the job
+  skips while `date < paused_until`); null means until resumed. Default filter
+  is active + paused.
+- **Wallet short list** = orders with `wallet_short` true, still pending and
+  not cancelled, plus `wallet_debit_failures` rows whose order is still
+  pending and not cancelled, one row per order. A failure carries what was
+  needed and the balance at delivery. Paid or cancelled orders drop off,
+  because there is nothing left to collect.
+- **Customer wallet:** search by name or phone. The text goes into a
+  PostgREST `or=()` filter, so `customerSearchPath` keeps only letters, digits
+  and spaces. Balance and held come from `admin_wallet_summary`; history is a
+  plain read of `wallet_ledger`.
+- **Add credit** goes through `admin_wallet_adjust` only: Review, then a
+  confirm that names the amount, customer, type and note. `checkCredit` mirrors
+  the function's checks so the form can say what's wrong first, but the
+  database decides and its message is shown as written. Admin cannot insert
+  into `wallet_ledger` directly: RLS refuses it, verified.
+- **Weekly plans show the customer's phone** with a WhatsApp link, like the
+  Wallet short and Day requests rows.
+- **Day requests:** newest first, Open / Followed up filter. The "Followed up"
+  tick is the only write, `handled_at` = now or null. It was called "Done"
+  until the founder renamed it (2026-12-11), because "Done" read as a
+  delivery. The open count on the More button is unchanged.
+- **Ratings:** reviews on delivered orders only, newest first. Any others are
+  counted and said, not silently hidden. The Approved toggle writes
+  `reviews.approved` and nothing else.
+- Every WhatsApp control here is a real `<a>` in a new tab, like the order
+  card's.
+
+#### Round 3 (2026-12-11): apartment days, packs, Add to Home screen
+
+- **Delivery days per apartment** (Settings → Communities → Days).
+  `delivery_areas.delivery_days` is an `int[]` (0 = Sunday); **null means
+  "use the global days"**. The database reads it as
+  `coalesce(area.delivery_days, settings.delivery_days)`, so an empty array
+  would mean no days at all. The screen therefore writes null for "use the
+  global days" and refuses an own-days set with nothing ticked. The database
+  itself accepts `{}`, so the screen is the only guard. Rules are in
+  `area-days.js`. The list says which apartments use their own days. A change
+  that removes days says, before and after saving, that weekly plans move
+  automatically and the team is told in Day requests.
+- **The admin's date row and Production window walk every delivery day**: the
+  global days plus each active apartment's own days (`allDeliveryDays`).
+  Walking only the global days would hide an apartment's extra day, and its
+  orders and milk, from both screens. With no apartment on its own days this
+  is exactly the old list.
+- **Packs carry `kind` (paneer | ghee) and `unit` (g | ml).**
+  `weight_grams` holds the size in the pack's own unit, so it is always
+  printed through `packSize`, never with a hardcoded "g". "Weekly price" is
+  `subscriber_price`, which `_plan_total` uses. **Ghee never has one**:
+  hidden in the form, and cleared if a ghee price is saved. Settings →
+  Products can now add a pack (`products-rules.js`). An active pack reaches
+  the public order info at once (verified), which the form says.
+- **Ghee and the milk forecast — not decided.** `computeForecast` turns
+  every order line's `weight_grams` into milk. A ghee line's size is
+  millilitres of ghee, so if ghee is ordered it is counted as paneer's worth
+  of milk. DEV has 11 ghee order lines. Left as it is pending a founder
+  decision, because it touches the counting rule.
+- **Add to Home screen, /admin only.**
+  `public/admin-app/manifest.webmanifest` (name "Navera Admin", id, start_url
+  and scope `/admin`, standalone, theme `#123D28` = `--green`, background
+  `#F8F6F0`) and four icons in the same folder. They are linked from
+  `app/admin/page.js` metadata only, which also sets the admin's theme colour
+  and Apple web-app tags. The customer pages carry no manifest and keep their
+  cream theme (checked in the built HTML). The icons are `public/Logo.png`
+  rendered, unaltered, centred on its own cream. The maskable one keeps the
+  mark inside the 80% safe circle. To regenerate them, render the logo on a
+  square cream page with headless Chrome — Pillow is not installed here.
+
+#### App features on the new layout — branch `feat/admin-app-features`, 2026-12-16
+
+The rounds above were built on the old Dashboard card (PR #23, closed). This
+branch puts the same features into Plan · Deliver · All Orders · Settings and
+the header's More button. **No new tab.** It calls functions that exist only
+on DEV (`admin_cancel_order`, `admin_delete_order`, `admin_wallet_adjust`,
+`admin_wallet_summary`, `admin_delete_customer`) and reads DEV-only columns
+(`payment_choice`, `wallet_short`, `delivery_address`, `customers.deleted_at`,
+`products.kind/unit`, `delivery_areas.delivery_days`), so it must not reach
+`main` until those are copied to live.
+
+- **Plan → ⋯ on an order row**: Edit, Cancel (keeps the order, refunds
+  UPI/wallet to the wallet, releases a hold), Restore (cancelled, before the
+  cutoff, never if refunded), and a smaller **Delete for good** for unpaid
+  orders that never touched the wallet (`canDelete`: not paid, not a wallet
+  choice, not wallet-paid, not wallet_short). Find an order now lists cancelled
+  orders too, so they can be restored. Rows carry App / Weekly, "Chose …" and
+  "Wallet short — collect on delivery" tags. The old Dashboard card has the
+  same actions.
+- **Deliver**: a wallet order the wallet covers (`isWalletHeld`) shows "Paid
+  from wallet" and only **Delivered**; the database trigger takes the money.
+  It is not counted in "₹ to collect". A wallet-short order gets the normal
+  Scan & pay / Cash / Pay later. Undo after Delivered on a wallet order puts
+  the status back only — the order stays paid from the wallet and is not
+  debited again if delivered later (the trigger only debits a pending order).
+- **"Other" addresses** (`deliver-round.js`: `isOtherOrder`, `addressLine`):
+  an order is "Other" when its community is named Other or it carries
+  `orders.delivery_address` (filled by the `_orders_fill_address` trigger).
+  The address shows under the name on Deliver and Plan, under the community in
+  All Orders, in the CSV (own column), and under the name in Customers. Deliver
+  and Plan list Other orders as their own group, last, with no blocks. An Other
+  order with no address says "Address on WhatsApp".
+- **All Orders**: wallet-paid and wallet-held orders have no payment drop-down
+  ("Paid (Wallet)" / "Wallet — taken when delivered"); a cancelled refunded
+  order reads "Refunded ₹X to wallet". **Bulk payment actions skip wallet
+  orders** (`planBulk`). Source column shows App / Weekly chips.
+- **Reminders**: a "Pay later" reminder for an order that is already paid or
+  covered by the wallet says so ("Paid from your Navera wallet." / "Already
+  paid.") instead of "₹X still pending".
+- **Customers → tap a name** for a detail pop-up: phone, community, address,
+  orders, not-delivered orders and money due (from the loaded rows), wallet
+  balance (`admin_wallet_summary`), and a small **Delete customer** with a
+  second confirm calling `admin_delete_customer`. Its refusals are shown as
+  written. **They are worded for the customer app** ("You have an order…",
+  "Message us on WhatsApp…") because the app shares `_delete_customer`.
+  Deleted customers read "Deleted customer", greyed, and drop out of Due to
+  reorder.
+- **More → Wallet → Add credit** has quick notes "UPI top-up received" and
+  "Goodwill credit"; both set the type to Adjustment.
+- **DEV has no `reminders`, `batches`, `expenses`, `cost_rates` or
+  `suppliers` tables** (checked 2026-12-16), so on a Preview link the
+  reminders list is empty and P&L / Suppliers show an error. That is the DEV
+  database being behind live, not this branch.
 
 #### Payment tracking and samples (`app/admin/payments.js`)
 
@@ -922,7 +1150,7 @@ read-only rule this tab had. The Dashboard card still does both too.
   drop-down: `{payment_status, payment_method}` only (Pending / Paid (UPI) /
   Paid (Cash), so "paid" always carries a method). Each change saves at once.
 - **Paid → Pending asks first**, because it clears `paid_at` and the method.
-- **Not in the drop-downs:** Cancel (it deletes; stays on the Dashboard with its
+- **Not in the drop-downs:** Cancel, Restore and Delete for good (all on Plan's ⋯ menu, with their
   two-step confirmation). Samples have no payment drop-down.
 - Status can jump to any step, not just the next one. No WhatsApp message is
   offered from this table.
@@ -1697,3 +1925,67 @@ view is **Payment reminders (N)**. Older notes below say "To collect".)
   WhatsApp for one person at a time; when the admin comes back a bar offers
   "Next" / "Stop". Nothing is ever sent automatically. People with no phone
   number are skipped and named.
+
+## Send notification and Start delivery — 2026-12-18 (branch `feat/admin-app-features`)
+
+Both call things that exist only on DEV, so like the rest of this branch they
+must not reach `main` before live has them.
+
+- **More → Send notification** (`More.js` `Notify`, rules in
+  `notify-rules.js`, pinned by `tests/notify-rules.test.mjs`). Title (max 60)
+  and message (max 300) with live counts and a phone-style preview; Send to
+  Everyone or one apartment (`delivery_areas`, active). Review counts the
+  recipients straight from `customers` with the function's own filter (app
+  customers: `auth_user_id` set, not deleted, not blocked, in the apartment),
+  then "Send to N customers?". Yes calls
+  `admin_send_notification(p_title, p_body, p_area_id)`, a DEV definer function
+  that checks `is_admin()` (it writes to `notifications`, which the admin can
+  only read). Its answer reads "Queued for X customers (Y have the app with
+  notifications)"; its errors are shown as written. Below: the last 20 sends,
+  rebuilt from `notifications` (kind 'admin') by title + body + minute, with
+  how many rows and how many have a `push_result` starting "sent".
+- **Deliver → Start delivery** (`Deliver.js` `StartDeliverySheet`, rules in
+  `start-delivery.js`, pinned by `tests/start-delivery.test.mjs`). **One action
+  for the round, never one per customer.** The sheet lists the chosen date's
+  apartments in round order (Other last), each with a tick and what it has
+  to start, all ticked by default. One confirm ("Start delivery for N orders in
+  X apartments?") reads the chosen orders, then ONE PATCH sets
+  `status = 'dispatched', dispatched_at = now` on those still confirmed or
+  preparing (status filter in the URL, so anything that moved on meanwhile is
+  left alone). The DEV trigger `orders_z_notify` then sends each app customer
+  "On the way 🚚", keyed per order (`dedupe_key`), so a second start after an
+  Undo sends nothing new — and Undo cannot recall a push already sent.
+  - An apartment already started shows "On the way ✓ 6:42 pm" (latest
+    `dispatched_at` of its dispatched or delivered orders, in
+    `settings.timezone`). Orders added after can still be started: it is then
+    ticked by default again with "N new orders to start".
+  - Undo (10 s, the same bar as the row actions) puts each order back to its
+    own previous status and `dispatched_at`, only where it is still
+    `dispatched` — one already marked Delivered stays delivered.
+  - Delivered / paid at the door are unchanged: dispatched orders stay "to
+    deliver" in the round. `dispatched_at` is now in `ALL_ORDERS_SELECT`.
+
+## Notification type and customers on "Other" — 2026-12-19 (branch `feat/admin-app-features`)
+
+DEV-only, like the rest of this branch. All three are DEV definer functions
+that check `is_admin()` (called through `adminRpc`); none was added here.
+
+- **Send notification › Type** (`notify-rules.js` `TYPES`): News / offer
+  (default) sends `p_important = false` — only customers with `notify_offers`
+  not false (the function reads `coalesce(notify_offers, true)`, and the
+  review count uses the same filter); Important sends `true` — everyone. The
+  confirm names the type; the answer reads "Sent to N customers" from `queued`.
+- **Customers on Other** (`OtherArea.js`, rules in `other-area-rules.js`,
+  pinned by `tests/other-area-rules.test.mjs`).
+  `admin_other_area_customers(p_search)` lists them (empty = all; otherwise a
+  case-insensitive contains on other_area_name + address_line);
+  `admin_move_customer_area(p_customer_id, p_area_id, p_flat)` moves one,
+  clears the Other text, keeps the flat when `p_flat` is null, and moves only
+  confirmed / preparing orders (delivered and cancelled stay as they were).
+  - Customers › Apartment: Other — the list, read from the function, not from
+    orders, so someone on Other with no orders still shows.
+  - A customer's detail shows Move to apartment only when they are in that list.
+  - Settings › Communities: after Add, "Customers on Other who may live here",
+    searched by the first word of the new name ("Abhinav" for "Abhinav Garden"),
+    all unticked. "See everyone on Other" opens Customers with the filter on
+    (the dashboard holds that choice).

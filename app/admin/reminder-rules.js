@@ -7,6 +7,7 @@
 // person still has to send, exactly like every other message in the admin.
 
 import { amountOf, packText } from "./deliver-round";
+import { paymentSentence } from "./order-rules";
 
 export const REMINDER_KINDS = [
   { key: "retry", label: "Not home – try again", short: "Try again" },
@@ -99,6 +100,14 @@ export function reminderMessage(r, order, dayLabel, pay = {}) {
     return `${hi} ${what[0].toUpperCase() + what.slice(1)} is waiting for you with ${where}. Please collect it when you can and keep it in the fridge. Thank you!`;
   }
   if (r.kind === "payment") {
+    // Nothing to chase when it is already paid or the wallet covers it
+    // (2026-12-16): say so instead of "₹X still pending".
+    const settled = paymentSentence(order, (n) => "₹" + Number(n).toLocaleString("en-IN"));
+    if (!settled.endsWith("to pay on delivery.")) {
+      return `${hi} About ${order.reference}` +
+        (dayLabel && order.delivery_date ? ` (${dayLabel(order.delivery_date)})` : "") +
+        `: ${settled} Thank you!`;
+    }
     const lines = [
       `Hi ${firstName(c.name)}, hope you enjoyed the paneer!`,
       "",

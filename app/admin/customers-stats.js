@@ -90,6 +90,11 @@ export function buildCustomerModel(orders, { areaNames = {}, today } = {}) {
       type: o.order_type === "sample" ? "sample" : "sale",
       status: o.status,
       pay: o.payment_status,
+      // For the customer detail and Delete customer (2026-12-16).
+      customerId: o.customer?.id ?? o.customer_id ?? null,
+      deleted: Boolean(o.customer?.deleted_at),
+      address: String(o.delivery_address ?? "").trim() || null,
+      total: Number(o.total ?? 0),
       date: validDate(date) ? date : null,
       items: (o.items ?? [])
         .map((i) => ({ grams: Number(i.weight_grams), qty: Number(i.quantity) }))
@@ -151,6 +156,16 @@ export function buildCustomerModel(orders, { areaNames = {}, today } = {}) {
     const communities = new Set(mine.map(communityOf).filter(Boolean));
     const community = (latest && communityOf(latest)) || p.customerArea || "(none)";
 
+    // What stands in the way of deleting this customer, from the same rows:
+    // orders not delivered yet, and money due on delivered sales. The database
+    // checks both again (and the wallet) and has the last word.
+    const open = p.orders.filter((o) => ["confirmed", "preparing", "dispatched"].includes(o.status));
+    const due = p.orders
+      .filter((o) => o.status === "delivered" && o.type === "sale" && o.pay === "pending")
+      .reduce((t, o) => t + o.total, 0);
+    const withAddress = dated.filter((o) => o.address);
+    const address = withAddress.length ? withAddress[withAddress.length - 1].address : null;
+
     const flags = [];
     if (p.names.size > 1) {
       flags.push({ code: "multi_name", sev: "warn", label: "Two names", detail: `This phone appears under: ${[...p.names.values()].join(" / ")}. Not merged.` });
@@ -170,6 +185,11 @@ export function buildCustomerModel(orders, { areaNames = {}, today } = {}) {
       phone: p.phone,
       name: p.name,
       community,
+      customerId: p.orders.find((o) => o.customerId)?.customerId ?? null,
+      deleted: p.orders.some((o) => o.deleted),
+      address,
+      openOrders: open.map((o) => ({ ref: o.ref, date: o.date })),
+      due,
       bySize,
       packsSample,
       packsSale,
