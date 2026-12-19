@@ -217,6 +217,8 @@ export default function AdminDashboard() {
   // Inside the All Orders tab: the order list, or the customers built from it.
   // A switch rather than a fifth tab — four already barely fit a 360px handset.
   const [allMode, setAllMode] = useState("orders");
+  // Customers › Apartment: All or Other; held here so Communities can open the Other list.
+  const [customersApartment, setCustomersApartment] = useState("all");
   // Open day requests, shown on the More tab itself so they are seen without
   // opening it. Read on sign-in and updated by the More tab as they are ticked.
   const [openRequests, setOpenRequests] = useState(0);
@@ -626,7 +628,17 @@ export default function AdminDashboard() {
               360px handset comfortably. loadReference reloads products too,
               so the manual-entry form picks up a new price immediately. */}
           <Products onExpired={dropToLogin} onProductsChanged={loadReference} />
-          <Areas settings={settings} onExpired={dropToLogin} onAreasChanged={loadReference} />
+          <Areas
+            settings={settings}
+            onExpired={dropToLogin}
+            onAreasChanged={loadReference}
+            // "See everyone on Other" after adding an apartment: Customers, Apartment: Other
+            onShowOther={() => {
+              setCustomersApartment("other");
+              setAllMode("customers");
+              setView("all");
+            }}
+          />
           <Suppliers onExpired={dropToLogin} />
         </div>
       ) : view === "more" ? (
@@ -762,6 +774,8 @@ export default function AdminDashboard() {
               loading={loading}
               onRefresh={reloadAll}
               onExpired={dropToLogin}
+              apartment={customersApartment}
+              onApartment={setCustomersApartment}
             />
           ) : (
             <AllOrders

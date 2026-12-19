@@ -10,6 +10,9 @@ import {
   recipientsPath,
   sentText,
   TITLE_MAX,
+  TYPES,
+  DEFAULT_TYPE,
+  typeOf,
 } from "../app/admin/notify-rules.js";
 
 test("checks mirror admin_send_notification: 1–60 title, 1–300 message, after trimming", () => {
@@ -23,16 +26,29 @@ test("checks mirror admin_send_notification: 1–60 title, 1–300 message, afte
   assert.equal(checkNotice({ title: ` ${"x".repeat(60)} `, body: "ok" }), null, "spaces round it are trimmed");
 });
 
-test("recipients: app customers, not deleted, not blocked, optionally one apartment", () => {
-  assert.equal(recipientsPath(null), "customers?select=id&deleted_at=is.null&auth_user_id=not.is.null&is_blocked=eq.false");
-  assert.equal(recipientsPath("a-1"), "customers?select=id&deleted_at=is.null&auth_user_id=not.is.null&is_blocked=eq.false&delivery_area_id=eq.a-1");
+test("recipients: app customers, not deleted, not blocked, optionally one apartment; News / offer only with offers on", () => {
+  const base = "customers?select=id&deleted_at=is.null&auth_user_id=not.is.null&is_blocked=eq.false";
+  const offers = "&or=(notify_offers.is.null,notify_offers.eq.true)";
+  assert.equal(recipientsPath(null), base + offers, "News / offer is the default");
+  assert.equal(recipientsPath("a-1", false), base + "&delivery_area_id=eq.a-1" + offers);
+  assert.equal(recipientsPath(null, true), base, "Important: everyone");
+  assert.equal(recipientsPath("a-1", true), base + "&delivery_area_id=eq.a-1");
+});
+
+test("type: two choices, News / offer first and by default; p_important follows it", () => {
+  assert.deepEqual(TYPES.map((t) => [t.label, t.important]), [["News / offer", false], ["Important", true]]);
+  assert.equal(DEFAULT_TYPE, "offer");
+  assert.equal(typeOf("important").important, true);
+  assert.equal(typeOf("anything else").important, false, "unknown reads as News / offer, never as Important");
 });
 
 test("wording", () => {
   assert.equal(confirmText(12), "Send to 12 customers?");
   assert.equal(confirmText(1), "Send to 1 customer?");
-  assert.equal(sentText({ queued: 12, with_phone_app: 5 }), "Queued for 12 customers (5 have the app with notifications).");
-  assert.equal(sentText({ queued: 1, with_phone_app: 1 }), "Queued for 1 customer (1 has the app with notifications).");
+  assert.equal(confirmText(3, "offer"), "News / offer: Send to 3 customers?");
+  assert.equal(confirmText(1, "important"), "Important: Send to 1 customer?");
+  assert.equal(sentText({ queued: 12, with_phone_app: 5 }), "Sent to 12 customers (5 have the app with notifications).");
+  assert.equal(sentText({ queued: 1, with_phone_app: 1 }), "Sent to 1 customer (1 has the app with notifications).");
 });
 
 test("history: one row per send (title + message + minute), newest first, at most 20, with how many were pushed", () => {

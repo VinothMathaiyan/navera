@@ -16,7 +16,7 @@
 // chart and the Conversion flag / Data flags / Last activity columns were
 // removed on 2026-10-29 — they were not giving the insight wanted.)
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminRpc, db, SessionExpired } from "../../lib/admin";
 import {
   BUCKETS,
@@ -31,6 +31,8 @@ import {
   topByPaidPacks,
 } from "./customers-stats";
 import { DEFAULT_GAP, REORDER_GAPS, dueToReorder, nudgeText } from "./reorder";
+import { MoveToApartment, OtherList } from "./OtherArea";
+import { typedText } from "./other-area-rules";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -105,8 +107,10 @@ const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
    loaded, and the wallet balance from admin_wallet_summary — then a small
    Delete customer button with a second confirm. admin_delete_customer has the
    last word: it refuses open orders, money due and a wallet balance itself,
-   and its message is shown as written. */
-function CustomerDetail({ row, onClose, onDeleted, onExpired }) {
+   and its message is shown as written.
+   other: the customer's admin_other_area_customers row when they are on
+   "Other" (2026-12-19); only then is "Move to apartment" shown. */
+function CustomerDetail({ row, other, onClose, onDeleted, onMoved, onExpired }) {
   const ref = useRef(null);
   const closeRef = useRef(null);
   const [wallet, setWallet] = useState(null);
@@ -114,6 +118,7 @@ function CustomerDetail({ row, onClose, onDeleted, onExpired }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [movedMsg, setMovedMsg] = useState(null);
 
   useEffect(() => {
     const d = ref.current;
@@ -209,6 +214,17 @@ function CustomerDetail({ row, onClose, onDeleted, onExpired }) {
       </dl>
       {walletErr && <p className="ad-table-sub">{walletErr}</p>}
       {err && <div className="ad-err" role="alert">{err}</div>}
+      {movedMsg && <div className="ad-notice" role="status">{movedMsg}</div>}
+      {other && !row.deleted && (
+        <MoveToApartment
+          customer={{ id: other.id, name: other.name, flat: other.flat }}
+          onExpired={onExpired}
+          onMoved={async (text) => {
+            setMovedMsg(text);
+            await onMoved?.();
+          }}
+        />
+      )}
 
       <button type="button" ref={closeRef} className="cta" onClick={onClose}>
         Close
@@ -417,9 +433,35 @@ function DueToReorder({ rows, today }) {
   );
 }
 
-export default function Customers({ orders, settings, loading, onRefresh, onExpired }) {
+export default function Customers({ orders, settings, loading, onRefresh, onExpired, apartment: apartmentProp, onApartment }) {
   const timezone = settings?.timezone ?? "Asia/Kolkata";
   const today = todayISO(timezone);
+
+  // Apartment: All, or Other (2026-12-19) — everyone on Other, from
+  // admin_other_area_customers, which also says who gets "Move to apartment".
+  // Held by the dashboard when it passes it, so Communities can open this list.
+  const [apartmentOwn, setApartmentOwn] = useState("all");
+  const apartment = apartmentProp ?? apartmentOwn;
+  const setApartment = onApartment ?? setApartmentOwn;
+  const [others, setOthers] = useState(null);
+  const [othersErr, setOthersErr] = useState(null);
+  const [othersLoading, setOthersLoading] = useState(false);
+  const loadOthers = useCallback(async () => {
+    setOthersLoading(true);
+    setOthersErr(null);
+    try {
+      setOthers((await adminRpc("admin_other_area_customers", { p_search: null })) ?? []);
+    } catch (e) {
+      if (e instanceof SessionExpired) onExpired?.();
+      else setOthersErr(e.message);
+    } finally {
+      setOthersLoading(false);
+    }
+  }, [onExpired]);
+  useEffect(() => {
+    loadOthers();
+  }, [loadOthers]);
+  const otherById = useMemo(() => new Map((others ?? []).map((c) => [c.id, c])), [others]);
 
   // Community names an order was placed under. Inactive communities are
   // included on purpose: an order for a community that has since been switched
@@ -450,6 +492,7 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
   const [tables, setTables] = useState({});
   // The customer whose detail is open, by row key, and the last delete.
   const [openKey, setOpenKey] = useState(null);
+  const [openOther, setOpenOther] = useState(null); // opened from the Other list
   const [deletedMsg, setDeletedMsg] = useState(null);
   const [notesOpen, setNotesOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 720);
 
@@ -520,7 +563,42 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
   const n = model.notes;
   const flagged = n.multiName.length + n.anomalies.length + n.badDates.length;
 
-  if (!orders || orders.length === 0) {
+  // The detail: a customer row, or someone from the Other list (their row if
+  // they have orders, else just what the Other list knows).
+  const openRow = openOther
+    ? model.rows.find((r) => r.customerId === openOther.id && !r.deleted) ?? {
+        key: `other:${openOther.id}`, customerId: openOther.id, name: openOther.name, phone: openOther.phone,
+        community: "Other", address: typedText(openOther) || null, orders: 0, paidOrders: 0, openOrders: [], due: 0, deleted: false,
+      }
+    : openKey ? model.rows.find((r) => r.key === openKey) ?? null : null;
+  const closeDetail = () => { setOpenKey(null); setOpenOther(null); };
+  const detail = openRow && (
+    <CustomerDetail
+      row={openRow}
+      other={otherById.get(openRow.customerId)}
+      onClose={closeDetail}
+      onExpired={onExpired}
+      onMoved={() => Promise.all([loadOthers(), onRefresh()])}
+      onDeleted={async (row) => {
+        closeDetail();
+        setDeletedMsg(`${row.name} was deleted. Their orders now read "Deleted customer".`);
+        await Promise.all([loadOthers(), onRefresh()]);
+      }}
+    />
+  );
+  const apartmentChips = (
+    <Chips
+      label="Apartment"
+      options={[{ id: "all", label: "All" }, { id: "other", label: `Other${others ? ` (${others.length})` : ""}` }]}
+      value={apartment}
+      onChange={setApartment}
+    />
+  );
+  const otherList = (
+    <OtherList rows={others} error={othersErr} loading={othersLoading} onReload={loadOthers} onOpen={(c) => setOpenOther(c)} />
+  );
+
+  if ((!orders || orders.length === 0) && apartment !== "other") {
     return (
       <section className="ad-section">
         <div className="ad-orders-head">
@@ -554,10 +632,12 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
       )}
       <p className="ad-note">Tap a name for that customer&apos;s details.</p>
 
-      <DueToReorder rows={model.rows.filter((r) => !r.deleted)} today={today} />
+      {apartment !== "other" && <DueToReorder rows={model.rows.filter((r) => !r.deleted)} today={today} />}
 
       {/* filters */}
       <div className="ad-cu-filters">
+        {apartmentChips}
+        {apartment === "other" ? null : (<>
         <div className="field ad-cu-community">
           <label htmlFor="cu-community">Community</label>
           <select id="cu-community" value={filters.community} onChange={(e) => setFilter("community")(e.target.value)}>
@@ -588,8 +668,10 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
             </button>
           )}
         </div>
+        </>)}
       </div>
 
+      {apartment === "other" ? otherList : (<>
       {/* summary */}
       <section className="ad-money ad-cu-sum" aria-label="Summary">
         <div className="ad-money-head">
@@ -788,19 +870,6 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
         </div>
       )}
 
-      {openKey && model.rows.find((r) => r.key === openKey) && (
-        <CustomerDetail
-          row={model.rows.find((r) => r.key === openKey)}
-          onClose={() => setOpenKey(null)}
-          onExpired={onExpired}
-          onDeleted={async (row) => {
-            setOpenKey(null);
-            setDeletedMsg(`${row.name} was deleted. Their orders now read "Deleted customer".`);
-            await onRefresh();
-          }}
-        />
-      )}
-
       {/* notes — last on the page on purpose: they are for checking the data,
           not for reading before the figures. Rendered after both the table and
           the "no customers match" message so they are always at the bottom. */}
@@ -823,6 +892,8 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
           <li>{ICON.info}<span>Filters choose which customers are shown; each customer&apos;s own figures stay complete.</span></li>
         </ul>
       </details>
+      </>)}
+      {detail}
     </section>
   );
 }

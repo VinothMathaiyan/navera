@@ -24,12 +24,13 @@ import {
   removalNote,
   removedDays,
 } from "./area-days";
+import { OtherMatches } from "./OtherArea";
 
 // Delivery days per apartment (round 3, 2026-12-11): each community can have
 // its own set, or follow the global days in Settings (delivery_days null).
 // See ./area-days.js for why "use the global days" is null and never [].
 
-export default function Areas({ settings, onExpired, onAreasChanged }) {
+export default function Areas({ settings, onExpired, onAreasChanged, onShowOther }) {
   const globalDays = normaliseDays(settings?.delivery_days);
   const [areas, setAreas] = useState(null);
   const [counts, setCounts] = useState({});
@@ -38,6 +39,9 @@ export default function Areas({ settings, onExpired, onAreasChanged }) {
 
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
+  // The apartment just added (2026-12-19): customers on Other who may live
+  // there are offered under the list, to move across in one go.
+  const [added, setAdded] = useState(null);
 
   const [editId, setEditId] = useState(null);
   const [editName, setEditName] = useState("");
@@ -106,12 +110,13 @@ export default function Areas({ settings, onExpired, onAreasChanged }) {
     setAdding(true);
     mutate(async () => {
       const maxSort = Math.max(0, ...(areas ?? []).map((a) => Number(a.sort_order) || 0));
-      await db("delivery_areas", {
+      const rows = await db("delivery_areas?select=id,name", {
         method: "POST",
         body: { name, is_active: true, sort_order: maxSort + 1 },
-        prefer: "return=minimal",
+        prefer: "return=representation",
       });
       setNewName("");
+      if (rows?.[0]?.id) setAdded({ id: rows[0].id, name: rows[0].name });
     });
   }
 
@@ -382,6 +387,20 @@ export default function Areas({ settings, onExpired, onAreasChanged }) {
           {adding ? "Adding…" : "Add"}
         </button>
       </div>
+
+      {added && (
+        <OtherMatches
+          key={added.id}
+          area={added}
+          onExpired={onExpired}
+          onShowOther={() => onShowOther?.()}
+          onDone={() => {
+            setAdded(null);
+            load(); // customer counts per apartment
+            onAreasChanged?.();
+          }}
+        />
+      )}
     </section>
   );
 }

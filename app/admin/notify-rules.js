@@ -21,23 +21,36 @@ export function checkNotice({ title, body }) {
   return null;
 }
 
+// The two kinds of message (2026-12-19). admin_send_notification's 4th
+// argument, p_important: News / offer (false) goes only to customers who kept
+// "News and offers" on; Important (true) goes to everyone.
+export const TYPES = [
+  { id: "offer", important: false, label: "News / offer", hint: "Only customers who kept “News and offers” on." },
+  { id: "important", important: true, label: "Important", hint: "Everyone, e.g. holiday or delivery changes." },
+];
+export const DEFAULT_TYPE = "offer";
+export const typeOf = (id) => TYPES.find((t) => t.id === id) ?? TYPES[0];
+
 // Who the function writes to: app customers (auth_user_id set), not deleted,
-// not blocked, in the apartment when one is chosen. Read straight from
-// customers to count them for "Send to N customers?".
-export function recipientsPath(areaId) {
+// not blocked, in the apartment when one is chosen, and for News / offer only
+// those with notify_offers not false (the function reads it as
+// coalesce(notify_offers, true)). Read straight from customers to count them
+// for "Send to N customers?".
+export function recipientsPath(areaId, important = false) {
   const area = areaId ? `&delivery_area_id=eq.${areaId}` : "";
-  return `customers?select=id&deleted_at=is.null&auth_user_id=not.is.null&is_blocked=eq.false${area}`;
+  const offers = important ? "" : "&or=(notify_offers.is.null,notify_offers.eq.true)";
+  return `customers?select=id&deleted_at=is.null&auth_user_id=not.is.null&is_blocked=eq.false${area}${offers}`;
 }
 
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-export const confirmText = (n) => `Send to ${plural(n, "customer")}?`;
+export const confirmText = (n, type) => `${type ? `${typeOf(type).label}: ` : ""}Send to ${plural(n, "customer")}?`;
 
-// The function's answer: { queued, with_phone_app }.
+// The function's answer: { queued, important, with_phone_app }.
 export function sentText(r) {
   const q = Number(r?.queued) || 0;
   const p = Number(r?.with_phone_app) || 0;
-  return `Queued for ${plural(q, "customer")} (${p} ${p === 1 ? "has" : "have"} the app with notifications).`;
+  return `Sent to ${plural(q, "customer")} (${p} ${p === 1 ? "has" : "have"} the app with notifications).`;
 }
 
 // push_result is written by the sender, e.g. "sent:1" (devices reached).

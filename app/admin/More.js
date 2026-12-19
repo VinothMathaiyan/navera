@@ -53,6 +53,9 @@ import {
   recipientsPath,
   sentText,
   TITLE_MAX,
+  TYPES as NOTICE_TYPES,
+  DEFAULT_TYPE as NOTICE_DEFAULT_TYPE,
+  typeOf as noticeTypeOf,
 } from "./notify-rules";
 
 const wa = (phone, text) =>
@@ -796,13 +799,17 @@ function Requests({ timezone, onChanged, onExpired }) {
 
 /* A message from Navera to the customer app (2026-12-18). Title and message,
    a phone-style preview, everyone or one apartment, then a two-step confirm
-   that names how many customers it goes to. admin_send_notification queues
-   it (and checks is_admin()); its answer and its errors are shown as written.
+   that names the type and how many customers it goes to. The type (News /
+   offer by default, or Important) is admin_send_notification's p_important:
+   News / offer only reaches customers who kept "News and offers" on. The
+   function queues it (and checks is_admin()); its answer and its errors are
+   shown as written.
    Below: the last 20 messages, read from notifications (kind 'admin'). */
 function Notify({ areas, timezone, onExpired }) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [areaId, setAreaId] = useState("");
+  const [type, setType] = useState(NOTICE_DEFAULT_TYPE);
   const [count, setCount] = useState(null); // customers it would go to
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -820,7 +827,7 @@ function Notify({ areas, timezone, onExpired }) {
     if (problem) return;
     setBusy(true);
     try {
-      const rows = await db(recipientsPath(areaId || null));
+      const rows = await db(recipientsPath(areaId || null, noticeTypeOf(type).important));
       setCount(rows?.length ?? 0);
       setConfirming(true);
     } catch (err) {
@@ -839,6 +846,7 @@ function Notify({ areas, timezone, onExpired }) {
         p_title: title.trim(),
         p_body: body.trim(),
         p_area_id: areaId || null,
+        p_important: noticeTypeOf(type).important,
       });
       setDone(sentText(r));
       setTitle("");
@@ -866,6 +874,17 @@ function Notify({ areas, timezone, onExpired }) {
           Goes to customers who use the app. Those with notifications on get it on their
           phone; everyone sees it under the bell.
         </p>
+        <fieldset className="ad-nt-type" disabled={locked}>
+          <legend>Type</legend>
+          {NOTICE_TYPES.map((t) => (
+            <label key={t.id} className="ad-mo-tick">
+              <input type="radio" name="nt-type" value={t.id} checked={type === t.id} onChange={() => setType(t.id)} />
+              <span>
+                <b>{t.label}</b> – {t.hint}
+              </span>
+            </label>
+          ))}
+        </fieldset>
         <div className="field">
           <label htmlFor="nt-title">Title</label>
           <input
@@ -925,8 +944,10 @@ function Notify({ areas, timezone, onExpired }) {
           <div className="ad-confirm" role="alert">
             <span>
               {count === 0
-                ? `No customer${areaName ? ` in ${areaName}` : ""} uses the app yet, so there is nobody to send to.`
-                : `${noticeConfirmText(count)} ${areaName ? `Customers in ${areaName} who use the app.` : "Everyone who uses the app."} Once sent, it cannot be taken back.`}
+                ? type === "offer"
+                  ? `${noticeTypeOf(type).label}: no customer${areaName ? ` in ${areaName}` : ""} who uses the app has "News and offers" on, so there is nobody to send to.`
+                  : `${noticeTypeOf(type).label}: no customer${areaName ? ` in ${areaName}` : ""} uses the app yet, so there is nobody to send to.`
+                : `${noticeConfirmText(count, type)} ${areaName ? `Customers in ${areaName} who use the app` : "Everyone who uses the app"}${type === "offer" ? ' and kept "News and offers" on' : ""}. Once sent, it cannot be taken back.`}
             </span>
             <div className="ad-confirm-actions">
               {count > 0 && (
