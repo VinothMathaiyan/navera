@@ -117,3 +117,53 @@ export function batchTotal({ kind, kg, rate_per_kg, total_cost, milk_litres, mil
   if (kind === "bought") return rate_per_kg != null && rate_per_kg !== "" ? num(kg) * num(rate_per_kg) : num(total_cost);
   return num(milk_litres) * num(milk_rate) + num(lemons) * num(lemon_rate);
 }
+
+// What each batch sold (founder request, 2026-12-19). A batch covers orders
+// DELIVERED from its day (for_delivery_date, else batch_date) up to the day
+// before the next batch's day; the newest batch has no end. Batches that share
+// a day share one window, so their orders are not counted twice: each of them
+// shows the same figures, against the kg of all of them together.
+//
+// Only status 'delivered' counts. Sales and samples are kept apart: packs and
+// kg are sales; samples are a count of sample orders. Ghee lines are not
+// paneer and are left out (items without a kind are paneer, as before kinds).
+const addDay = (iso, n) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+
+export function batchSales(batches, orders) {
+  const days = [...new Set((batches ?? []).map(batchDay).filter(Boolean))].sort();
+  const delivered = (orders ?? []).filter((o) => o.status === "delivered" && o.delivery_date);
+  const byDay = new Map();
+  days.forEach((from, i) => {
+    const to = i + 1 < days.length ? addDay(days[i + 1], -1) : null;
+    const group = (batches ?? []).filter((b) => batchDay(b) === from);
+    const inWin = delivered.filter((o) => o.delivery_date >= from && (to == null || o.delivery_date <= to));
+    const sizes = new Map();
+    let packs = 0;
+    let grams = 0;
+    for (const o of inWin) {
+      if (o.order_type === "sample") continue;
+      for (const it of o.items ?? []) {
+        if (it.product?.kind === "ghee") continue;
+        const q = num(it.quantity);
+        const g = num(it.weight_grams);
+        packs += q;
+        grams += q * g;
+        sizes.set(g, (sizes.get(g) ?? 0) + q);
+      }
+    }
+    byDay.set(from, {
+      from, to,
+      batches: group.length,
+      kgMade: Math.round(group.reduce((t, b) => t + num(b.kg), 0) * 1000) / 1000,
+      orders: inWin.filter((o) => o.order_type !== "sample").length,
+      packs,
+      sizes: [...sizes].filter(([, n]) => n > 0).sort((a, b) => b[0] - a[0]).map(([grams, n]) => ({ grams, n })),
+      kgSold: Math.round(grams) / 1000,
+      samples: inWin.filter((o) => o.order_type === "sample").length,
+    });
+  });
+  return new Map((batches ?? []).filter((b) => batchDay(b)).map((b) => [b.id, byDay.get(batchDay(b))]));
+}

@@ -2,14 +2,14 @@
 
 // Profit & loss view (2026-12-12). Lives under All Orders as a third switch
 // (Orders | Customers | P&L) so the four main tabs still fit a phone.
-// The maths is in ./pnl.js; this file only loads, shows and records.
+// The maths is in ./pnl-maths.js; this file only loads, shows and records.
 //
 // Batches, expenses and cost_rates are admin-only tables (RLS is_admin(), no
 // anon grant). Writes use return=representation and check the rows came back.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
-import { EXPENSE_CATEGORIES, batchDay, batchTotal, computePnl, monthRange, recentMonths } from "./pnl-maths";
+import { EXPENSE_CATEGORIES, batchDay, batchSales, batchTotal, computePnl, monthRange, recentMonths } from "./pnl-maths";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -22,6 +22,17 @@ const rupees = (n) => (n == null ? "—" : (n < 0 ? "−₹" : "₹") + Math.rou
 // Per-pack rates keep their paise (₹2.50 is not ₹3).
 const rate = (n) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const kgText = (n) => `${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })} kg`;
+// "N packs delivered (a × 500g, b × 200g) · X kg of Y kg sold", biggest first
+// like every pack line in the admin. Samples only when there are some.
+function soldLine(s) {
+  const sizes = s.sizes.map((z) => `${z.n} × ${z.grams}g`).join(", ");
+  const shared = s.batches > 1 ? ` (${s.batches} batches that day)` : "";
+  return (
+    `${s.packs} pack${s.packs === 1 ? "" : "s"} delivered${sizes ? ` (${sizes})` : ""} · ` +
+    `${kgText(s.kgSold)} of ${kgText(s.kgMade)}${shared} sold` +
+    (s.samples > 0 ? ` · + ${s.samples} sample${s.samples === 1 ? "" : "s"}` : "")
+  );
+}
 const pct = (x) => (x == null ? "—" : `${x < 0 ? "−" : ""}${Math.abs(Math.round(x * 100))}%`);
 
 function Line({ label, sub, value, strong, minus }) {
@@ -266,6 +277,7 @@ export default function Pnl({ orders, today, onExpired }) {
     () => months.map((m) => ({ m, ...computePnl({ orders, batches, expenses, rates, ...monthRange(m) }) })),
     [months, orders, batches, expenses, rates]
   );
+  const sold = useMemo(() => batchSales(batches, orders), [batches, orders]);
   const monthBatches = batches.filter((b) => batchDay(b) >= from && batchDay(b) <= to);
   const monthExpenses = expenses.filter((e) => e.expense_date >= from && e.expense_date <= to);
   const catLabel = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.key, c.label]));
@@ -450,6 +462,14 @@ export default function Pnl({ orders, today, onExpired }) {
                   {b.kind === "made" && b.milk_litres && ` · ${Number(b.milk_litres)} L milk, ${b.lemons ?? "?"} lemons`}
                   {(b.supplier_ref?.name || b.supplier) && ` · ${b.supplier_ref?.name || b.supplier}`}
                 </div>
+                {sold.get(b.id) && (
+                  <div
+                    className="ad-dl-meta"
+                    title={`Orders delivered ${day(sold.get(b.id).from)} – ${sold.get(b.id).to ? day(sold.get(b.id).to) : "now"}`}
+                  >
+                    {soldLine(sold.get(b.id))}
+                  </div>
+                )}
                 {(Number(b.transport_cost) > 0 || Number(b.labour_cost) > 0) && (
                   <div className="ad-dl-meta">
                     Transport {rupees(Number(b.transport_cost))} · Labour {rupees(Number(b.labour_cost))}

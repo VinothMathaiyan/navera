@@ -1989,3 +1989,20 @@ that check `is_admin()` (called through `adminRpc`); none was added here.
     searched by the first word of the new name ("Abhinav" for "Abhinav Garden"),
     all unticked. "See everyone on Other" opens Customers with the filter on
     (the dashboard holds that choice).
+
+## P&L batch line — 2026-12-19 (branch `feat/pnl-batch-delivered`, PR #31)
+
+Each paneer batch card on P&L shows "N packs delivered (a × 500g, b × 200g) ·
+X kg of Y kg sold", plus "· + S samples" only when there are any.
+`batchSales` in `pnl-maths.js`, pinned by `tests/pnl-batch-sales.test.mjs`.
+
+- Only `delivered` sale orders count; samples are a count of sample orders.
+- Window: the batch's day (`for_delivery_date`, else `batch_date`) up to the
+  day before the next batch's day; the newest batch has no end. The line's
+  `title` shows the range.
+- Batches on the same day share one window and their kg are added together
+  ("of 2.5 kg (2 batches that day)"), so no order is counted twice.
+- Ghee lines are left out: `ALL_ORDERS_SELECT` items now carry
+  `product:products(kind)`. Sizes are biggest first, like every pack line.
+- Checked on the Preview against DEV orders with four temporary batches
+  (deleted afterwards; DEV `batches` is empty again).

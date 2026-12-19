@@ -182,7 +182,8 @@ const ALL_ORDERS_SELECT =
   // When the round left (Deliver → Start delivery, 2026-12-18).
   "dispatched_at," +
   "customer:customers(id,name,phone,flat,deleted_at,area:delivery_areas(name))," +
-  "items:order_items(quantity,weight_grams,unit_price)";
+  // product kind keeps ghee out of the P&L batch line (2026-12-19).
+  "items:order_items(quantity,weight_grams,unit_price,product:products(kind))";
 
 /* Samples are given as 100g. That pack is a real products row but is
    is_active = false, so it is invisible to get_ordering_info, refused by
