@@ -2639,3 +2639,20 @@
 .ad-orders-table.is-trimmed { min-width: 0; }
 .ad-orders-table.is-trimmed .ad-col-customer,
 .ad-orders-table.is-trimmed .ad-col-community { white-space: normal; min-width: 64px; }
+/* Phone only: tighter cells so the six default columns come as close to the
+   screen as they can. Only when columns are hidden, so a full table on a phone
+   looks exactly as before. The drop-downs keep their 44px height and 16px text
+   (iOS zooms under 16px); they only give up side padding and width. */
+@media (max-width: 767px) {
+  .ad-orders-table.is-trimmed th,
+  .ad-orders-table.is-trimmed td { padding-left: 3px; padding-right: 3px; }
+  .ad-orders-table.is-trimmed .ad-col-delivery,
+  .ad-orders-table.is-trimmed .ad-col-customer,
+  .ad-orders-table.is-trimmed .ad-col-community { white-space: normal; min-width: 0; }
+  .ad-orders-table.is-trimmed .ad-pick { gap: 6px; }
+  .ad-orders-table.is-trimmed .ad-cellpick { max-width: 92px; padding-left: 4px; padding-right: 0; }
+}
+/* Phone: Status and Payment stacked in one column (2026-12-19). Each keeps its
+   own sort button in the heading and its own drop-down in the cell. */
+.ad-orders-table th.ad-col-stack .ad-cu-sort { display: flex; width: 100%; }
+.ad-stackcell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }

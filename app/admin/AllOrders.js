@@ -180,6 +180,29 @@ function download(filename, text) {
   URL.revokeObjectURL(url);
 }
 
+// On a phone, Status and Payment share one column, one drop-down above the
+// other, so six columns come close to the screen width (2026-12-19). The
+// heading keeps a sort button for each.
+function StackedSortTh({ cols, sort, onSort }) {
+  const active = cols.find((c) => c.key === sort.key);
+  return (
+    <th
+      scope="col"
+      className="ad-col-stack"
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      {cols.map((col) => (
+        <button key={col.key} type="button" className="ad-cu-sort" onClick={() => onSort(col.key)}>
+          <span>{col.label}</span>
+          <span className="arr" aria-hidden="true">
+            {sort.key === col.key ? (sort.dir === "asc" ? "▲" : "▼") : ""}
+          </span>
+        </button>
+      ))}
+    </th>
+  );
+}
+
 // A heading that sorts its column; the same button the Customers table uses.
 function SortTh({ col, sort, onSort }) {
   const active = sort.key === col.key;
@@ -327,6 +350,19 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
     saveColumns(storage(), adminEmail, next, screenWidth());
   }
   const showCol = (key) => columns.includes(key);
+  // Under 768px, the same line as the default columns and admin.css.
+  const PHONE_QUERY = "(max-width: 767px)";
+  const [isPhone, setIsPhone] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(PHONE_QUERY).matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const update = () => setIsPhone(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  const stackPay = isPhone && showCol("status") && showCol("payment");
   // The one change being saved, { id, field, value }, or null. One at a time:
   // every drop-down waits, so an older reload can never land on top of a newer
   // change and show it as not saved.
@@ -984,19 +1020,78 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
             </caption>
             <thead>
               <tr>
-                {SORT_COLUMNS.filter((col) => showCol(col.key)).map((col) => (
-                  <SortTh
-                    key={col.key}
-                    col={col}
-                    sort={sort}
-                    onSort={(key) => setSort((cur) => nextSort(cur, key))}
-                  />
-                ))}
+                {SORT_COLUMNS.filter((col) => showCol(col.key)).map((col) => {
+                  const onSort = (key) => setSort((cur) => nextSort(cur, key));
+                  if (stackPay && col.key === "payment") return null;
+                  if (stackPay && col.key === "status") {
+                    return (
+                      <StackedSortTh
+                        key="status-payment"
+                        cols={SORT_COLUMNS.filter((c) => c.key === "status" || c.key === "payment")}
+                        sort={sort}
+                        onSort={onSort}
+                      />
+                    );
+                  }
+                  return <SortTh key={col.key} col={col} sort={sort} onSort={onSort} />;
+                })}
               </tr>
             </thead>
             <tbody>
               {sorted.map((o) => {
                 const c = o.customer ?? {};
+                const statusCell = (
+                  <>
+                    {isCancelled(o) ? (
+                      STATUS_LABEL.cancelled
+                    ) : (
+                      <select
+                        className="ad-cellpick"
+                        aria-label={`Status of ${o.reference}`}
+                        value={shownValue(o, "status", o.status)}
+                        disabled={saving !== null}
+                        onChange={(e) => changeStatus(o, e.target.value)}
+                      >
+                        {STATUS_FLOW.map((s) => (
+                          <option key={s} value={s}>
+                            {STATUS_LABEL[s]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {o.order_type === "sample" && (
+                      <span className="ad-table-sub">sample</span>
+                    )}
+                  </>
+                );
+                const paymentCell = (
+                  <>
+                    {/* A sample has nothing to collect, and the database
+                        would refuse to mark it paid. */}
+                    {!isSale(o) || isCancelled(o) ? (
+                      paymentText(o)
+                    ) : (
+                      <select
+                        className={
+                          "ad-cellpick" +
+                          (shownValue(o, "payment", paymentChoice(o)) === "pending"
+                            ? " is-pending"
+                            : "")
+                        }
+                        aria-label={`Payment for ${o.reference}`}
+                        value={shownValue(o, "payment", paymentChoice(o))}
+                        disabled={saving !== null}
+                        onChange={(e) => changePayment(o, e.target.value)}
+                      >
+                        {PAYMENT_CHOICES.map((c) => (
+                          <option key={c.value} value={c.value}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                );
                 return (
                   <tr key={o.id}>
                     <th scope="row">
@@ -1012,7 +1107,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                       </label>
                     </th>
                     {showCol("placed") && <td>{placedDate(o.created_at, timezone)}</td>}
-                    {showCol("delivery") && <td>{short(o.delivery_date)}</td>}
+                    {showCol("delivery") && <td className="ad-col-delivery">{short(o.delivery_date)}</td>}
                     {showCol("customer") && <td className="ad-col-customer">
                       {c.name ?? "—"}
                       {c.phone && (
@@ -1023,54 +1118,19 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                     </td>}
                     {showCol("community") && <td className="ad-col-community">{community(c)}</td>}
                     {showCol("pack") && <td>{packSummary(o.items)}</td>}
-                    {showCol("status") && <td>
-                      {isCancelled(o) ? (
-                        STATUS_LABEL.cancelled
-                      ) : (
-                        <select
-                          className="ad-cellpick"
-                          aria-label={`Status of ${o.reference}`}
-                          value={shownValue(o, "status", o.status)}
-                          disabled={saving !== null}
-                          onChange={(e) => changeStatus(o, e.target.value)}
-                        >
-                          {STATUS_FLOW.map((s) => (
-                            <option key={s} value={s}>
-                              {STATUS_LABEL[s]}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {o.order_type === "sample" && (
-                        <span className="ad-table-sub">sample</span>
-                      )}
-                    </td>}
-                    {showCol("payment") && <td>
-                      {/* A sample has nothing to collect, and the database
-                          would refuse to mark it paid. */}
-                      {!isSale(o) || isCancelled(o) ? (
-                        paymentText(o)
-                      ) : (
-                        <select
-                          className={
-                            "ad-cellpick" +
-                            (shownValue(o, "payment", paymentChoice(o)) === "pending"
-                              ? " is-pending"
-                              : "")
-                          }
-                          aria-label={`Payment for ${o.reference}`}
-                          value={shownValue(o, "payment", paymentChoice(o))}
-                          disabled={saving !== null}
-                          onChange={(e) => changePayment(o, e.target.value)}
-                        >
-                          {PAYMENT_CHOICES.map((c) => (
-                            <option key={c.value} value={c.value}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </td>}
+                    {stackPay ? (
+                      <td className="ad-col-stack">
+                        <div className="ad-stackcell">
+                          <div>{statusCell}</div>
+                          <div>{paymentCell}</div>
+                        </div>
+                      </td>
+                    ) : (
+                      <>
+                        {showCol("status") && <td>{statusCell}</td>}
+                        {showCol("payment") && <td>{paymentCell}</td>}
+                      </>
+                    )}
                     {showCol("source") && <td>{SOURCE_LABEL[o.source] ?? o.source}</td>}
                     {showCol("total") && <td className="num">{rupees(o.total)}</td>}
                   </tr>
