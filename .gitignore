@@ -5,3 +5,6 @@ out/
 .DS_Store
 *.log
 .claude/settings.local.json
+
+# the customer app's settings, written at build time from env vars (scripts/app-config.mjs)
+public/app/config.js

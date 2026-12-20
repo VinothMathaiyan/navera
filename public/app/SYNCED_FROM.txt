@@ -1,0 +1,3 @@
+navera-app b582764 on main
+Web-safe: one platform check, wallet switch, website layout (#42)
+Copied 2026-12-20T09:29:44.696Z by npm run sync-app.

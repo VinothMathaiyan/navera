@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "sync-app": "node scripts/sync-app.mjs",
+    "predev": "node scripts/app-config.mjs dev",
     "dev": "next dev",
+    "prebuild": "node scripts/app-config.mjs",
     "build": "next build",
     "start": "next start",
     "test": "node --no-warnings=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/resolve.mjs --test tests/*.test.mjs"

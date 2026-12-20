@@ -19,9 +19,9 @@ export default async function BlogIndex() {
   return (
     <Shell waNumber={waNumber}>
       <nav className="bl-top" aria-label="Back to ordering">
-        <Link className="bl-back" href="/">
+        <a className="bl-back" href="/">
           <span aria-hidden="true">←</span> Back to ordering
-        </Link>
+        </a>
       </nav>
 
       <header className="bl-head">

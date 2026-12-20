@@ -124,9 +124,9 @@ export default async function HowPaneerIsMadePost() {
         <section className="bl-cta" aria-labelledby="try">
           <h2 id="try">Taste it fresh</h2>
           <p>Fresh paneer, prepared after your order.</p>
-          <Link className="bl-btn" href="/">
+          <a className="bl-btn" href="/">
             Order fresh paneer
-          </Link>
+          </a>
         </section>
 
         <p className="bl-signoff">

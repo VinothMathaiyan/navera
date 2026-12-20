@@ -1,4 +1,3 @@
-import Link from "next/link";
 import Shell from "../blog/Shell";
 import "../blog/blog.css";
 
@@ -19,9 +18,9 @@ export default function DeleteAccountPage() {
   return (
     <Shell waNumber={WA_NUMBER}>
       <nav className="bl-top" aria-label="Back to ordering">
-        <Link className="bl-back" href="/">
+        <a className="bl-back" href="/">
           <span aria-hidden="true">←</span> Back to ordering
-        </Link>
+        </a>
       </nav>
 
       <article className="bl-article bl-legal">

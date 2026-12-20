@@ -10,7 +10,6 @@
 // no state to lose — the whole page is re-derived from the token in the URL on
 // every request, which is exactly what "survives a refresh" has to mean.
 
-import Link from "next/link";
 import AccountLink from "./AccountLink";
 import { rpc } from "../../../lib/db";
 import Masthead from "../../Masthead";
@@ -124,9 +123,9 @@ export default async function MyNaveraPage({ params, searchParams }) {
             Message us and we&apos;ll sort it out — or start a fresh order.
           </p>
           <div className="my-actions">
-            <Link className="cta again" href="/">
+            <a className="cta again" href="/">
               Order fresh paneer
-            </Link>
+            </a>
             <a
               className="wa"
               href={waLink(WA_FALLBACK, "Hi Navera, my order link isn't opening.")}
@@ -230,9 +229,9 @@ export default async function MyNaveraPage({ params, searchParams }) {
             same-again lands here next; this is the honest version until it
             does. */}
         <div className="my-actions">
-          <Link className="cta again" href="/">
+          <a className="cta again" href="/">
             Order again
-          </Link>
+          </a>
           <a className="wa" href={waLink(me.whatsapp_number, waAboutLead)} {...newTab}>
             {justPlaced ? "Message us about this order" : "Message us"}
             <NewTabNote />
