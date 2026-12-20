@@ -154,9 +154,9 @@ export default async function PaneerTexturePost() {
           Order.
         </p>
 
-        <Link className="bl-btn bl-btn-ghost" href="/">
+        <a className="bl-btn bl-btn-ghost" href="/">
           Order fresh paneer
-        </Link>
+        </a>
       </article>
     </Shell>
   );

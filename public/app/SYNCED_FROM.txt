@@ -1,0 +1,3 @@
+navera-app ac9fa62 on feat/web-safe
+Web-safe: one platform check, wallet switch, website layout
+Copied 2026-12-20T09:19:12.504Z by npm run sync-app.

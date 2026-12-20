@@ -23,6 +23,32 @@ side. Deployed on Vercel.
 after your order." Never use "Made to Order" or "Subscription" — the brand
 says "Fresh Paneer, Every Week" instead of subscription.
 
+## The home page is the customer app (2026-12-20, branch `feat/web-app`)
+
+`/` serves the customer app from the sibling repo `C:\projects\navera-app`
+(its `public/`), copied into **`public/app/`** and committed so Vercel builds
+without the other repo. **After an app change, run `npm run sync-app` and
+commit.** `public/app/SYNCED_FROM.txt` says which app commit the copy is.
+
+- `scripts/sync-app.mjs` leaves out `config.js`, `admin.html` (the app's local
+  server dashboard) and `public/` (its farm-photo folder), and sets the copied
+  `index.html`'s title, description and icon. Nothing else is changed.
+- **`public/app/config.js` is generated, never committed** (git-ignored):
+  `scripts/app-config.mjs` runs as `prebuild` / `predev` and writes it from
+  `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` (else
+  `NEXT_PUBLIC_SUPABASE_KEY`, the name this repo already uses). Production
+  gets LIVE and Preview DEV from Vercel's env. A missing value fails the build,
+  and so does Preview pointing at LIVE or Production at DEV.
+- `next.config.js` rewrites `/` → `/app/index.html` (address stays `/`) and
+  serves each top-level `public/app` entry from the root as a **fallback**
+  rewrite, because the app asks for `/config.js`, `/vendor/…` etc. Fallback
+  means any page or file of this site wins, so nothing existing is shadowed.
+- **The old order form moved to `/order`**, unlinked and `noindex`, as a
+  fallback for a week or two. Much of this file still calls it "the order
+  page" / "/"; read those as `/order`.
+- Links to `/` from the site's own pages are plain `<a>`, not `next/link`: `/`
+  is a static file, not a Next route, so it needs a full page load.
+
 ## Division of labour (do not drift from this without asking)
 
 - **Claude builds.** Stay within P0/P1 scope (see master spec §33) unless
