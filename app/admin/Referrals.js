@@ -61,7 +61,7 @@ function ReferralList() {
   useEffect(() => {
     Promise.all([
       dbAll("referrals?select=*,sender:customers!referrer_id(name),friend:customers!referred_id(name)&order=created_at.desc,id"),
-      dbAll("reward_ledger?select=kind,amount&id=not.is.null&order=id"),
+      dbAll("reward_ledger?select=kind,amount&order=id"),
     ]).then(([rows, ledger]) => {
       let earned = 0, used = 0;
       for (const entry of ledger) {
@@ -131,7 +131,7 @@ export function ReferredBy({ id }) {
     finally { setBusy(false); }
   }
   return <div className="field">
-    <strong>Referred by</strong> {current}
+    <strong>Referred by</strong> {current && <span>{current}</span>}
     {current === null && <>
       <input aria-label="Search referrer by name or phone" placeholder="Search by name or phone" value={query} disabled={busy}
         onChange={e => { setQuery(e.target.value); setSelected(null); setMatches([]); setMessage(""); }} />
@@ -141,7 +141,7 @@ export function ReferredBy({ id }) {
       </button>)}
       {selected && <button className="cta" type="button" disabled={busy} onClick={save}>Save referrer</button>}
     </>}
-    <span role="status">{message}</span>
+    <div role="status" className="ad-fieldnote">{message}</div>
   </div>;
 }
 
