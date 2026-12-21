@@ -1,5 +1,6 @@
 "use client";
 
+import { ReferralSettings, Discount } from "./Referrals";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminRpc, currentSession, db, dbAll, signIn, signOut, SessionExpired } from "../../lib/admin";
 import { computeForecast } from "./forecast";
@@ -151,7 +152,7 @@ const MESSAGE_FOR_STATUS = {
 };
 
 const ORDER_SELECT =
-  "id,reference,delivery_date,status,source,subtotal,delivery_charge,total,notes," +
+  "id,reference,delivery_date,status,source,subtotal,delivery_charge,total,reward_discount,notes," +
   "time_preference,address_note,created_at," +
   "order_type,payment_status,payment_method,paid_at," +
   // What the customer chose to pay with (app and weekly orders), whether the
@@ -175,7 +176,7 @@ const ORDER_SELECT =
    neither is shown by All Orders, which simply ignores them. */
 const ALL_ORDERS_SELECT =
   "id,reference,delivery_date,created_at,status,source,order_type," +
-  "payment_status,payment_method,total,subtotal,delivery_name,delivery_area_id," +
+  "payment_status,payment_method,total,reward_discount,subtotal,delivery_name,delivery_area_id," +
   // Wallet and "Other" address (2026-12-16). customer id and deleted_at are
   // what the Customers view needs to delete someone and grey them out after.
   "customer_id,payment_choice,wallet_short,delivery_address," +
@@ -194,7 +195,7 @@ const SAMPLE_WEIGHT_GRAMS = 100;
 
 // What the "Already added" pop-up shows about the order already on file.
 const DUPLICATE_SELECT =
-  "id,reference,status,order_type,payment_status,total,created_at,delivery_name," +
+  "id,reference,status,order_type,payment_status,total,reward_discount,created_at,delivery_name," +
   "customer:customers(name,phone,flat)," +
   "items:order_items(quantity,weight_grams)";
 
@@ -628,6 +629,7 @@ export default function AdminDashboard() {
               rather than in their own tabs — four-plus tabs do not fit a
               360px handset comfortably. loadReference reloads products too,
               so the manual-entry form picks up a new price immediately. */}
+          {settings && <ReferralSettings settings={settings} onSaved={setSettings} />}
           <Products onExpired={dropToLogin} onProductsChanged={loadReference} />
           <Areas
             settings={settings}
@@ -2402,7 +2404,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {sample ? (
             <span className="ad-free">Free · worth {rupees(order.subtotal)}</span>
           ) : (
-            rupees(order.total)
+            <>{rupees(order.total)}<Discount order={order} /></>
           )}
         </span>
       </div>
@@ -2762,11 +2764,13 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
 
   const subtotal = lines.reduce((sum, l) => sum + l.unit_price * l.quantity, 0);
   const deliveryCharge = isSampleEntry ? 0 : Number(settings?.delivery_charge ?? 0);
-  const total = isSampleEntry ? 0 : subtotal + deliveryCharge;
+  const discount = Number(order.reward_discount ?? 0);
+  const total = isSampleEntry ? 0 : Math.round((subtotal + deliveryCharge - discount) * 100) / 100;
+  const invalidDiscount = discount > 0 && (isSampleEntry || subtotal < discount);
 
   const ready = locked
     ? Boolean(date) && date !== order.delivery_date
-    : lines.length > 0 && date && (orderType === "sale" || Boolean(sampleProduct));
+    : !invalidDiscount && lines.length > 0 && date && (orderType === "sale" || Boolean(sampleProduct));
 
   async function submit() {
     setBusy(true);
@@ -2857,7 +2861,7 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
               {EDIT_LOCKED_MESSAGE}
             </p>
             <div className="ad-order-packs">
-              {packLine(order.items ?? []) || "No packs"} · {rupees(order.total)}
+              {packLine(order.items ?? []) || "No packs"} · {rupees(order.total)}<Discount order={order} />
             </div>
             <p className="ad-note">You can still move it to another delivery date.</p>
           </>
@@ -2977,7 +2981,8 @@ function EditOrder({ order, products, sampleProduct, settings, dates, onClose, o
         {!locked && (
           <div className={`ad-entry-total${isSampleEntry ? " is-sample" : ""}`}>
             <span>{isSampleEntry ? "Sample — nothing to collect" : "To collect on delivery"}</span>
-            <strong>{rupees(total)}</strong>
+            {invalidDiscount ? <span role="alert">Keep a sale of at least {rupees(discount)} to cover the referral discount.</span> :
+              <strong>{rupees(total)}<Discount order={order} /></strong>}
           </div>
         )}
 

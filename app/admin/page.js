@@ -17,8 +17,8 @@ export const metadata = {
   applicationName: "Navera Admin",
   appleWebApp: { capable: true, title: "Navera Admin", statusBarStyle: "default" },
   icons: {
-    icon: [{ url: "/admin-app/icon-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/admin-app/apple-touch-icon.png", sizes: "180x180" }],
+    icon: "/favicon.ico",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
 };
 
