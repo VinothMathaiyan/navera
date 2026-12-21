@@ -1,3 +1,3 @@
-navera-app b582764 on main
-Web-safe: one platform check, wallet switch, website layout (#42)
-Copied 2026-12-20T09:29:44.696Z by npm run sync-app.
+navera-app 3e08664 on main
+Product photos: new paneer and ghee photos with alt text (#44)
+Copied 2026-12-21T03:50:13.544Z by npm run sync-app.
