@@ -48,7 +48,7 @@ const swap = (re, to, what) => {
 };
 swap(/<title>[^<]*<\/title>/, `<title>${esc(TITLE)}</title>\n<meta name="description" content="${esc(DESCRIPTION)}">`, '<title>');
 html = html.replace(/\n<meta name="description"[^>]*>(?=[\s\S]*<meta name="description")/, ''); // never two
-swap(/<link rel="icon"[^>]*>/, '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">\n<link rel="apple-touch-icon" href="/icon-192.png">', 'icon link');
+swap(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/favicon.ico">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">', 'icon link');
 fs.writeFileSync(indexPath, html);
 
 // which app commit this copy came from

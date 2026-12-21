@@ -16,6 +16,7 @@
 // chart and the Conversion flag / Data flags / Last activity columns were
 // removed on 2026-10-29 — they were not giving the insight wanted.)
 
+import { ReferredBy } from "./Referrals";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminRpc, db, SessionExpired } from "../../lib/admin";
 import {
@@ -188,6 +189,7 @@ function CustomerDetail({ row, other, onClose, onDeleted, onMoved, onExpired }) 
           </li>
         </ul>
       )}
+      {!row.deleted && row.customerId && <ReferredBy key={row.customerId} id={row.customerId} />}
       <dl className="ad-cu-facts">
         <div>
           <dt>Orders</dt>

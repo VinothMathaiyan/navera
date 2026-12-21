@@ -1,3 +1,3 @@
-navera-app 3e08664 on main
-Product photos: new paneer and ghee photos with alt text (#44)
-Copied 2026-12-21T03:50:13.544Z by npm run sync-app.
+navera-app 25b833a on main
+Refer & Earn version 1 (off by default) (#45)
+Copied 2026-12-21T10:39:07.146Z by npm run sync-app.

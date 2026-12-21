@@ -1,6 +1,7 @@
 import "./globals.css";
 
 export const metadata = {
+  icons: { icon: "/favicon.ico", apple: "/apple-touch-icon.png" },
   title: "Navera Fresh Paneer — Prepared after your order",
   description:
     "From free-roaming cared cows, around 100 km away from Chennai. Milk and fresh lemon, nothing else. Prepared after your order and delivered fresh to your door.",

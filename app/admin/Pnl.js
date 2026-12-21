@@ -7,6 +7,7 @@
 // Batches, expenses and cost_rates are admin-only tables (RLS is_admin(), no
 // anon grant). Writes use return=representation and check the rows came back.
 
+import { Discount } from "./Referrals";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import { EXPENSE_CATEGORIES, batchDay, batchSales, batchTotal, computePnl, monthRange, recentMonths } from "./pnl-maths";
@@ -18,7 +19,7 @@ const day = (iso) => {
   const [y, m, d] = iso.split("-").map(Number);
   return `${d} ${MON[m - 1]}`;
 };
-const rupees = (n) => (n == null ? "—" : (n < 0 ? "−₹" : "₹") + Math.round(Math.abs(n)).toLocaleString("en-IN"));
+const rupees = (n) => (n == null ? "—" : (n < 0 ? "−₹" : "₹") + Math.abs(n).toLocaleString("en-IN"));
 // Per-pack rates keep their paise (₹2.50 is not ₹3).
 const rate = (n) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const kgText = (n) => `${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })} kg`;
@@ -342,7 +343,7 @@ export default function Pnl({ orders, today, onExpired }) {
       <div className="ad-money ad-pnl-card">
         <Line
           label="Sales billed"
-          sub={`${p.saleOrders} orders · ${kgText(p.kgSold)} sold · ${rupees(p.collected)} collected, ${rupees(p.outstanding)} still to collect`}
+          sub={`${p.saleOrders} orders · ${kgText(p.kgSold)} sold · ${rupees(p.collected)} collected, ${rupees(p.outstanding)} still to collect${p.referralDiscount ? " · Referral discounts already deducted: " + rupees(p.referralDiscount) : ""}`}
           value={p.billed}
           strong
         />
@@ -413,7 +414,7 @@ export default function Pnl({ orders, today, onExpired }) {
             {trend.map((t) => (
               <tr key={t.m} className={t.m === ym ? "is-chosen" : ""}>
                 <th scope="row">{monthLabel(t.m)}{t.kgPacked > 0 && t.batches === 0 && " *"}</th>
-                <td className="num">{rupees(t.billed)}</td>
+                <td className="num">{rupees(t.billed)}<Discount order={{ reward_discount: t.referralDiscount }} /></td>
                 <td className="num">{rupees(t.totalCosts)}</td>
                 <td className="num">{rupees(t.profit)}</td>
                 <td className="num">{pct(t.marginPct)}</td>

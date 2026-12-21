@@ -95,6 +95,7 @@ export function computePnl({ orders, batches, expenses, rates, from, to }) {
     from, to,
     orders: live.length,
     saleOrders: sales.length,
+    referralDiscount: sales.reduce((sum, o) => sum + num(o.reward_discount), 0),
     billed, collected, outstanding: billed - collected,
     packs, kgSold: round3(kgSold), kgSample: round3(kgSample), kgPacked: round3(kgPacked),
     batches: bIn.length, kgBought: round3(kgBought), paneerCost, costPerKg,

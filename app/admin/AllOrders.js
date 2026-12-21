@@ -12,6 +12,7 @@
 // payment_method only. Cancel (which deletes) and WhatsApp messages stay on
 // the Dashboard.
 
+import { Discount } from "./Referrals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import { STATUS_FLOW, STATUS_LABEL } from "./production-summary";
@@ -1190,7 +1191,7 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
                         )}
                       </td>
                     )}
-                    {showCol("total") && <td className="num">{rupees(o.total)}</td>}
+                    {showCol("total") && <td className="num">{rupees(o.total)}<Discount order={o} /></td>}
                   </tr>
                 );
               })}

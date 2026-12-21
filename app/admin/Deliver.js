@@ -13,6 +13,7 @@
 // every change shows an Undo bar instead, which puts back exactly what was
 // there before.
 
+import { Discount } from "./Referrals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import {
@@ -98,7 +99,7 @@ function ScanDialog({ order, onPaid, onClose }) {
       }}
     >
       <div className="ad-dl-scan-amt" id="ad-dl-scan-amt">
-        {rupees(amountOf(order))}
+        {rupees(amountOf(order))}<Discount order={order} />
       </div>
       <div className="ad-dl-scan-who">
         {c.name ?? "—"} · {c.flat || "—"} · {order.reference}
@@ -392,7 +393,7 @@ function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
         )}
         <div className="ad-dl-meta">
           {packText(order.items) || "no packs"} ·{" "}
-          {order.order_type === "sample" ? "Sample" : rupees(amountOf(order))}
+          {order.order_type === "sample" ? "Sample" : rupees(amountOf(order))}<Discount order={order} />
           {delivered && order.order_type !== "sample" && (
             <> · <span className="ad-dl-state">{payState(order)}</span></>
           )}
