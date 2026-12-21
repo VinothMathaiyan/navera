@@ -1,3 +1,3 @@
-navera-app 840f88a on feat/web-topup
-Verify checkout after browser Back when the hosted close control is hidden
-Copied 2026-12-21T11:06:55.775Z by npm run sync-app.
+navera-app b908d50 on feat/web-topup
+Offer a narrow desktop exit when the hosted iframe consumes Back
+Copied 2026-12-21T11:12:12.981Z by npm run sync-app.
