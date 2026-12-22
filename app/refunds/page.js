@@ -13,7 +13,7 @@ const CANCEL_HREF = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(
 export const metadata = {
   title: "Refund and cancellation policy | Navera Fresh Paneer",
   description:
-    "How to cancel a Navera Fresh order, how refunds and the Navera wallet work, and what to do if something is wrong with your paneer.",
+    "How to cancel a Navera Fresh order, how a cancelled order is refunded (wallet, UPI or cash), how the Navera wallet works, and what to do if something is wrong with your paneer.",
 };
 
 export default function RefundsPage() {
@@ -28,7 +28,7 @@ export default function RefundsPage() {
       <article className="bl-article bl-legal">
         <header>
           <h1>Refund and cancellation policy</h1>
-          <p className="bl-updated">Last updated: 17 December 2026</p>
+          <p className="bl-updated">Last updated: 22 December 2026</p>
           <p className="bl-intro">
             {BRAND} paneer is prepared after you order, so we buy the milk for
             your order once it is placed. This page explains when you can
@@ -68,8 +68,12 @@ export default function RefundsPage() {
           <ul>
             <li>If you had not paid yet, there is nothing to refund.</li>
             <li>
-              If you had already paid by Navera wallet or UPI, the amount
-              goes back to your Navera wallet.
+              If you paid from your Navera wallet, the money goes back to your
+              wallet.
+            </li>
+            <li>
+              If you paid by UPI or cash, message us on WhatsApp to cancel, and
+              we&apos;ll refund you within 7 days.
             </li>
           </ul>
         </section>

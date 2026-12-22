@@ -17,6 +17,8 @@ import { allDeliveryDays } from "./area-days";
 import { packSize } from "./products-rules";
 import {
   canDelete,
+  cancelMoneyLine,
+  cancelledMessage,
   EDIT_LOCKED_MESSAGE,
   isEditLocked,
   isWalletHeld,
@@ -25,6 +27,7 @@ import {
   nowInZone,
   PAYMENT_CHOICE_LABEL,
   paymentSentence,
+  refundDueNote,
   refundOnCancel,
   restoreCheck,
   restoreWrite,
@@ -2090,6 +2093,8 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
   const [error, setError] = useState(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // a cancelled order paid by UPI or cash may already have been refunded by hand: Restore asks first
+  const [confirmRestore, setConfirmRestore] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // What the last cancel did with money, said once on this card.
   const [notice, setNotice] = useState(null);
@@ -2132,22 +2137,17 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
   // Cancel keeps the order (decision 2026-12-11, replacing 2026-11-03's
   // "cancel deletes for good"). It goes through admin_cancel_order, because
   // wallet money can only move through the database: the order is marked
-  // cancelled, a wallet hold is released, and money already paid by UPI or
-  // from the wallet is refunded to the customer's wallet.
+  // cancelled, a wallet hold is released, and money already paid from the
+  // wallet is refunded to the customer's wallet. Money paid by UPI or cash
+  // comes back as refund_due and is returned by hand (2026-12-22).
   function cancelOrder() {
     const wasHeld = isWalletHeld(order);
     setStatusBusy(true);
     setError(null);
     adminRpc("admin_cancel_order", { p_order_id: order.id })
       .then((r) => {
-        const refunded = Number(r?.refunded_to_wallet) || 0;
-        setNotice(
-          refunded > 0
-            ? `Refunded ${rupees(refunded)} to wallet.`
-            : wasHeld
-              ? "Wallet hold released."
-              : null
-        );
+        const said = cancelledMessage(r, order, wasHeld);
+        setNotice(said === "Cancelled." ? null : said);
         setOffer(null);
         onStatusChanged?.();
       })
@@ -2203,6 +2203,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
       else setError(e.message);
     } finally {
       setStatusBusy(false);
+      setConfirmRestore(false);
     }
   }
 
@@ -2235,6 +2236,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
   const walletHeld = isWalletHeld(order);
   const walletShort = isWalletShort(order);
   const refund = order.status === "cancelled" ? refundOnCancel(order) : 0;
+  const refundDue = refundDueNote(order);
   const restore = restoreCheck(order, settings, nowInZone(timezone));
   const deletable = canDelete(order);
 
@@ -2452,13 +2454,26 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
           {refund > 0 && !notice && (
             <div className="ad-notice">Refunded {rupees(refund)} to wallet.</div>
           )}
+          {refundDue && !notice && <div className="ad-notice">{refundDue}</div>}
           <div className="ad-order-actions">
-            {restore.ok ? (
+            {restore.ok && confirmRestore ? (
+              <div className="ad-confirm" role="alert">
+                <span>{restore.warn}</span>
+                <div className="ad-confirm-actions">
+                  <button type="button" className="ad-step" disabled={statusBusy} onClick={restoreOrder}>
+                    {statusBusy ? "Restoring…" : "Yes, restore it"}
+                  </button>
+                  <button type="button" className="ad-step" onClick={() => setConfirmRestore(false)}>
+                    Keep it cancelled
+                  </button>
+                </div>
+              </div>
+            ) : restore.ok ? (
               <button
                 type="button"
                 className="ad-step"
                 disabled={statusBusy}
-                onClick={restoreOrder}
+                onClick={restore.warn ? () => setConfirmRestore(true) : restoreOrder}
               >
                 {statusBusy ? "…" : "Restore to confirmed"}
               </button>
@@ -2640,8 +2655,8 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
               <span>
                 Cancel {order.reference}? It stays on record as cancelled and
                 stops counting toward the milk and paneer.
-                {refundOnCancel(order) > 0
-                  ? ` ${rupees(refundOnCancel(order))} already paid goes back to their wallet.`
+                {cancelMoneyLine(order)
+                  ? ` ${cancelMoneyLine(order)}`
                   : walletHeld
                     ? " The wallet hold is released."
                     : ""}{" "}

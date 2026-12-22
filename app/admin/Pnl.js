@@ -108,7 +108,7 @@ function BatchForm({ today, rates, suppliers, batches, onSave, onClose, busy }) 
     >
       <div className="ad-filters" role="group" aria-label="How the paneer was made">
         <button type="button" className="ad-filter" aria-pressed={f.kind === "bought"} onClick={() => setF((s) => ({ ...s, kind: "bought" }))}>
-          Bought ready-made
+          Made by our team
         </button>
         <button type="button" className="ad-filter" aria-pressed={f.kind === "made"} onClick={() => setF((s) => ({ ...s, kind: "made" }))}>
           Made ourselves
@@ -454,7 +454,7 @@ export default function Pnl({ orders, today, onExpired }) {
             <li key={b.id} className="ad-pnl-row">
               <div>
                 <div className="ad-dl-name">
-                  <strong>{day(b.batch_date)}</strong> · {b.kind === "bought" ? "Bought ready-made" : "Made ourselves"}
+                  <strong>{day(b.batch_date)}</strong> · {b.kind === "bought" ? "Made by our team" : "Made ourselves"}
                   {b.tracker_batch_no && <span className="ad-pl-tag">Batch {b.tracker_batch_no}</span>}
                 </div>
                 <div className="ad-dl-meta">

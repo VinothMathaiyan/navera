@@ -1,7 +1,8 @@
 // Profit & loss (2026-12-12, founder request). Pure: no clock, no fetch.
 //
 // Revenue comes from orders (already in the admin); costs from three admin-only
-// tables: batches (paneer bought ready-made, or made from milk + lemons),
+// tables: batches (paneer made by our team at a rate per kg, stored as kind
+// 'bought', or made from milk + lemons),
 // expenses (transport, wages, packaging other than labels, other) and
 // cost_rates (label and pouch cost per pack).
 //
@@ -111,8 +112,9 @@ export function computePnl({ orders, batches, expenses, rates, from, to }) {
   };
 }
 
-// A batch's total: bought → what was paid; made → milk + lemons.
-// A bought batch entered from the form carries rate_per_kg (kg × rate);
+// A batch's total: kind 'bought' (shown as "Made by our team", paid at a rate
+// per kg) → kg × rate; made → milk + lemons.
+// Such a batch entered from the form carries rate_per_kg (kg × rate);
 // saved rows carry total_cost.
 export function batchTotal({ kind, kg, rate_per_kg, total_cost, milk_litres, milk_rate, lemons, lemon_rate }) {
   if (kind === "bought") return rate_per_kg != null && rate_per_kg !== "" ? num(kg) * num(rate_per_kg) : num(total_cost);

@@ -25,7 +25,7 @@ export default function PrivacyPage() {
       <article className="bl-article bl-legal">
         <header>
           <h1>Privacy policy</h1>
-          <p className="bl-updated">Last updated: 13 December 2026</p>
+          <p className="bl-updated">Last updated: 22 December 2026</p>
           <p className="bl-intro">
             Navera Fresh makes fresh paneer to order and delivers it to
             apartment communities in Chennai. This page explains what we
@@ -72,6 +72,10 @@ export default function PrivacyPage() {
             <li>Your Navera wallet history (money added, spent and refunded).</li>
             <li>Ratings and comments you give us.</li>
             <li>Your reminder and offer settings.</li>
+            <li>
+              If you allow notifications in the Android app, a code that
+              identifies your phone so we can send them.
+            </li>
           </ul>
         </section>
 
@@ -93,8 +97,16 @@ export default function PrivacyPage() {
             <li>
               Services that run our website and app for us: Supabase (our
               database and sign-in, with servers in Mumbai, India), Vercel
-              (website hosting), and the SMS service that sends your sign-in
+              (website hosting), and Meta (WhatsApp), which sends your sign-in
               code.
+            </li>
+            <li>
+              Cashfree, which handles the payment if you add money to your
+              wallet.
+            </li>
+            <li>
+              Google Firebase, which delivers notifications if you allow them
+              in the Android app.
             </li>
             <li>WhatsApp, for messages you choose to send us there.</li>
           </ul>
@@ -109,7 +121,7 @@ export default function PrivacyPage() {
           <p>
             We keep your details while you have an account. If you delete your
             account, we remove your name, flat, email, date of birth, weekly
-            plan, ratings and sign-in. We keep past order numbers, amounts and
+            plan, ratings, sign-in, notification details and messages. We keep past order numbers, amounts and
             wallet records, without your name, because we need them for our
             accounts.
           </p>

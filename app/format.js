@@ -1,7 +1,6 @@
-// Date and money formatting shared by the order page and the private
-// /my/<token> page. Pulled out of OrderFlow.js when the confirmation moved to
-// its own route: the two screens quote the same order back to the same person
-// minutes apart, so they must not drift in how they write a date or a pack.
+// Date and money formatting shared by the private /my/<token> page and the
+// admin. It began in the old order form (removed on 2026-12-22), so the
+// confirmation and the form could never drift in how they wrote a date or a pack.
 
 export const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const DOW_LONG = [

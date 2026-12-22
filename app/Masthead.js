@@ -1,7 +1,7 @@
 import Image from "next/image";
 
-// Lifted out of OrderFlow.js so the private /my/<token> page can head itself the
-// same way without pulling the whole client-side order form in behind it. No
+// Shared by the private /my/<token> page and the blog (it began in the old order
+// form, removed on 2026-12-22). No
 // "use client": it renders an image and two lines of text, so it stays a server
 // component and ships no JavaScript.
 //
