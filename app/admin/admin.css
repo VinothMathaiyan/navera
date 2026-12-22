@@ -3046,3 +3046,27 @@
 .ad-other-matchlist .ad-mo-tick { flex: 1 1 220px; font-weight: 600; }
 .ad-other-matchlist .ad-mo-tick small { display: block; font-weight: 400; }
 .ad-other-flat { flex: 0 1 140px; margin-bottom: 0; }
+
+/* Deliver › Payments to check, and the second badge on the Deliver tab (2026-12-22). */
+.ad-tab-badge.is-pay { background: var(--green-deep, #2f5d3a); }
+.ad-pc { margin: 0 0 14px; padding: 8px 12px 10px; border: 1.5px solid var(--green-deep, #2f5d3a); border-radius: var(--r); background: var(--card); }
+.ad-pc-h { font-size: 17px; margin: 4px 0 8px; }
+.ad-pc-h .ad-tab-badge { background: var(--green-deep, #2f5d3a); }
+.ad-pc-list { list-style: none; margin: 0; padding: 0; }
+.ad-pc-row { padding: 10px 0; border-top: 1px solid var(--line, #e5e0d5); }
+.ad-pc-row:first-child { border-top: 0; }
+.ad-pc-top { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.ad-pc-phone { min-height: 44px; display: inline-flex; align-items: center; }
+.ad-pc-amt { margin-left: auto; font-weight: 700; font-size: 17px; }
+.ad-pc-what { margin: 4px 0; font-weight: 600; }
+.ad-pc-meta { font-size: 14px; overflow-wrap: anywhere; }
+.ad-pc-warn { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: #fdecea; color: var(--danger); font-weight: 600; }
+.ad-pc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ad-pc-acts .ad-dl-btn { min-height: 44px; }
+.ad-pc-recent { margin: 0 0 14px; }
+.ad-pc-recent .ad-dl-done-t { min-height: 44px; width: 100%; text-align: left; }
+.ad-pc-rec { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line, #e5e0d5); font-size: 14px; }
+.ad-pc-rec span:nth-child(4), .ad-pc-rec span:nth-child(5) { grid-column: span 1; color: var(--muted, #555); }
+.ad-dl-state.is-check { color: var(--danger); font-weight: 600; }
+.ad-pay-set .ad-note { margin: 2px 0 10px; }
+.ad-pay-set ul.ad-err { padding-left: 28px; }

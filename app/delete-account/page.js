@@ -60,7 +60,8 @@ export default function DeleteAccountPage() {
           <h2>What gets deleted</h2>
           <p>
             Your name, flat, email, date of birth, weekly plan, ratings,
-            requests, notification details, messages and sign-in.
+            requests, notification details, messages, the name on your UPI
+            account if you gave it, and sign-in.
           </p>
         </section>
 
@@ -78,6 +79,7 @@ export default function DeleteAccountPage() {
             <li>Any order still on its way must be delivered or cancelled first.</li>
             <li>Any amount due must be paid first.</li>
             <li>If you have money in your wallet, we will refund it first.</li>
+            <li>If we are still checking a payment from you, we finish that first.</li>
           </ul>
         </section>
       </article>

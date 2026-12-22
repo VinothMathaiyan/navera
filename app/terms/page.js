@@ -107,8 +107,14 @@ export default function TermsPage() {
           <h2>Paying</h2>
           <ul>
             <li>Pay on delivery, by UPI or cash, or</li>
+            <li>pay in the app by UPI, when the app offers it, or</li>
             <li>pay from your Navera wallet in the app.</li>
           </ul>
+          <p>
+            An order is paid once we receive the money. If you pay to our UPI
+            ID and tap &ldquo;I&rsquo;ve paid&rdquo;, we check it and then mark
+            the order paid.
+          </p>
           <p>
             Navera wallet money can only be used for Navera products. It cannot
             be transferred to another person or withdrawn as cash. If you want

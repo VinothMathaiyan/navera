@@ -147,6 +147,7 @@ function paymentText(order) {
     return order.payment_method ? `Paid (${order.payment_method})` : "Paid";
   }
   if (isWalletHeld(order)) return "Wallet — taken when delivered";
+  if (order.says_paid) return "Says paid, check"; // an "I've paid" not checked yet (Deliver › Payments to check)
   return "Pending";
 }
 

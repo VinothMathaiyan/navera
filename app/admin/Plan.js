@@ -78,6 +78,7 @@ function payText(o) {
   if (isWalletPaid(o)) return "Paid from wallet";
   if (o.payment_status === "paid") return o.payment_method === "cash" ? "Paid (Cash)" : "Paid (UPI)";
   if (isWalletHeld(o)) return "Wallet";
+  if (o.says_paid) return "Says paid, check"; // an "I've paid" not checked yet (Deliver › Payments to check)
   return "Unpaid";
 }
 

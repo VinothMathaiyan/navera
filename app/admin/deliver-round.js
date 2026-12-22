@@ -143,6 +143,7 @@ export function payState(o) {
   if (o?.order_type === "sample") return "Sample";
   if (isWalletPaid(o) || isWalletHeld(o)) return "Paid from wallet";
   if (isPaid(o)) return o.payment_method === "cash" ? "Paid (Cash)" : o.payment_method === "upi" ? "Paid (UPI)" : "Paid";
+  if (o.says_paid) return "Says paid, check"; // an "I've paid" not checked yet (Payments to check)
   return "Pay later";
 }
 
