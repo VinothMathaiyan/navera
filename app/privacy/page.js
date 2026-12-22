@@ -133,7 +133,7 @@ export default function PrivacyPage() {
             Navera wallet money can only be used to buy Navera products. It
             cannot be withdrawn as cash or sent to another person. If you want
             your unused balance back, message us on WhatsApp and we will refund
-            it.
+            it within 7 days.
           </p>
         </section>
 

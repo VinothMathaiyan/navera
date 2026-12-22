@@ -86,8 +86,8 @@ export default function RefundsPage() {
             with your order number and a photo.
           </p>
           <p>
-            We will replace it at your next delivery or refund it to your
-            Navera wallet, whichever you prefer.
+            We will replace it at your next delivery or refund you within 7
+            days, whichever you prefer.
           </p>
         </section>
 
@@ -100,8 +100,7 @@ export default function RefundsPage() {
             </li>
             <li>
               If you want your unused balance back, message us on WhatsApp and
-              we will refund it to your bank within 7 working days of your
-              request.
+              we will refund it to your bank within 7 days of your request.
             </li>
           </ul>
         </section>

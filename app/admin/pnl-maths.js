@@ -112,7 +112,7 @@ export function computePnl({ orders, batches, expenses, rates, from, to }) {
   };
 }
 
-// A batch's total: kind 'bought' (shown as "Made by our team", paid at a rate
+// A batch's total: kind 'bought' (shown as "Our team (rate per kg)", paid at a rate
 // per kg) → kg × rate; made → milk + lemons.
 // Such a batch entered from the form carries rate_per_kg (kg × rate);
 // saved rows carry total_cost.
