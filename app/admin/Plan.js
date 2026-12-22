@@ -14,7 +14,9 @@
 //     warning), rendered by the parent;
 //   - Edit: the existing EditOrder form, rendered by the parent;
 //   - Cancel (2026-12-16): admin_cancel_order. The order stays as Cancelled, a
-//     wallet hold is released and a UPI/wallet payment goes back to the wallet.
+//     wallet hold is released and a wallet payment goes back to the wallet. Since
+//     2026-12-22 a UPI or cash payment is refunded by hand (refund_due), and a
+//     cancelled order paid that way is restored only after a warning.
 //     Restore before the cutoff; Delete for good only for unpaid orders that
 //     never touched the wallet (admin_delete_order). Rules in order-rules.js.
 
@@ -34,11 +36,14 @@ import {
 } from "./deliver-round";
 import {
   canDelete,
+  cancelMoneyLine,
+  cancelledMessage,
   isWalletHeld,
   isWalletPaid,
   isWalletShort,
   nowInZone,
   PAYMENT_CHOICE_LABEL,
+  refundDueNote,
   refundOnCancel,
   restoreCheck,
   restoreWrite,
@@ -69,6 +74,7 @@ const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
 function payText(o) {
   if (o.order_type === "sample") return "Sample";
   if (o.status === "cancelled" && refundOnCancel(o) > 0) return `Refunded ${rupees(refundOnCancel(o))} to wallet`;
+  if (refundDueNote(o)) return refundDueNote(o);
   if (isWalletPaid(o)) return "Paid from wallet";
   if (o.payment_status === "paid") return o.payment_method === "cash" ? "Paid (Cash)" : "Paid (UPI)";
   if (isWalletHeld(o)) return "Wallet";
@@ -99,7 +105,7 @@ function groupDay(list) {
 
 function OrderLine({ order, showDate, busy, settings, onEdit, onCancel, onDelete, onRestore }) {
   const [menu, setMenu] = useState(false);
-  // null | "cancel" | "delete" — which two-step question is open.
+  // null | "cancel" | "delete" | "restore" — which two-step question is open.
   const [confirm, setConfirm] = useState(null);
   const c = order.customer ?? {};
   const cancelled = order.status === "cancelled";
@@ -109,8 +115,8 @@ function OrderLine({ order, showDate, busy, settings, onEdit, onCancel, onDelete
   const deletable = canDelete(order);
   const restore = cancelled
     ? restoreCheck(order, settings, nowInZone(settings?.timezone ?? "Asia/Kolkata"))
-    : { ok: false, reason: null };
-  const refund = refundOnCancel(order);
+    : { ok: false, reason: null, warn: null };
+  const money = cancelMoneyLine(order);
   const close = () => {
     setConfirm(null);
     setMenu(false);
@@ -170,7 +176,8 @@ function OrderLine({ order, showDate, busy, settings, onEdit, onCancel, onDelete
             </>
           )}
           {cancelled && restore.ok && (
-            <button type="button" className="ad-dl-btn" disabled={busy} onClick={() => { close(); onRestore(order); }}>
+            <button type="button" className="ad-dl-btn" disabled={busy}
+              onClick={() => (restore.warn ? setConfirm("restore") : (close(), onRestore(order)))}>
               Restore to confirmed
             </button>
           )}
@@ -187,8 +194,8 @@ function OrderLine({ order, showDate, busy, settings, onEdit, onCancel, onDelete
           <span>
             Cancel {order.reference}? It stays on record as cancelled and stops counting toward
             the milk and paneer.
-            {refund > 0
-              ? ` ${rupees(refund)} already paid goes back to their wallet.`
+            {money
+              ? ` ${money}`
               : isWalletHeld(order)
                 ? " The wallet hold is released."
                 : ""}{" "}
@@ -200,6 +207,19 @@ function OrderLine({ order, showDate, busy, settings, onEdit, onCancel, onDelete
             </button>
             <button type="button" className="ad-step" onClick={close}>
               Keep it
+            </button>
+          </div>
+        </div>
+      )}
+      {menu && confirm === "restore" && (
+        <div className="ad-confirm ad-pl-menu" role="alert">
+          <span>{restore.warn}</span>
+          <div className="ad-confirm-actions">
+            <button type="button" className="ad-step" disabled={busy} onClick={() => { close(); onRestore(order); }}>
+              {busy ? "Restoring…" : "Yes, restore it"}
+            </button>
+            <button type="button" className="ad-step" onClick={close}>
+              Keep it cancelled
             </button>
           </div>
         </div>
@@ -284,19 +304,16 @@ export default function Plan({
   }
 
   // Cancel keeps the order (2026-12-16 on this tab). Money only moves inside
-  // the database: admin_cancel_order releases a wallet hold and refunds a
-  // UPI/wallet payment to the wallet, and says how much.
+  // the database: admin_cancel_order releases a wallet hold, refunds a wallet
+  // payment to the wallet, and says what was paid by UPI or cash (refund_due),
+  // which is returned by hand.
   const [notice, setNotice] = useState(null);
   function cancelOrder(order) {
     const wasHeld = isWalletHeld(order);
     setNotice(null);
     run(async () => {
       const r = await adminRpc("admin_cancel_order", { p_order_id: order.id });
-      const refunded = Number(r?.refunded_to_wallet) || 0;
-      setNotice(
-        `${order.reference} cancelled.` +
-          (refunded > 0 ? ` Refunded ${rupees(refunded)} to wallet.` : wasHeld ? " Wallet hold released." : "")
-      );
+      setNotice(`${order.reference}: ${cancelledMessage(r, order, wasHeld)}`);
     });
   }
   // Unpaid orders that never touched the wallet. The database has the last

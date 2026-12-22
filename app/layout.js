@@ -1,10 +1,31 @@
 import "./globals.css";
 
+const TITLE = "Navera Fresh Paneer — Prepared after your order";
+const DESCRIPTION =
+  "From free-roaming cared cows, around 100 km away from Chennai. Milk and fresh lemon, nothing else. Prepared after your order and delivered fresh to your door.";
+
+// The link preview (WhatsApp, Facebook, X and others) for every page of this site. A page with its own
+// title or description still shows this image. The home page is the app's index.html, which gets the
+// same tags from scripts/sync-app.mjs. public/og-image.png: the logo on its cream, 1200 x 630.
 export const metadata = {
+  metadataBase: new URL("https://naverafresh.in"),
   icons: { icon: "/favicon.ico", apple: "/apple-touch-icon.png" },
-  title: "Navera Fresh Paneer — Prepared after your order",
-  description:
-    "From free-roaming cared cows, around 100 km away from Chennai. Milk and fresh lemon, nothing else. Prepared after your order and delivered fresh to your door.",
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "Navera Fresh",
+    url: "https://naverafresh.in",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Navera Fresh Paneer logo" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: ["/og-image.png"],
+  },
 };
 
 export const viewport = {

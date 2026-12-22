@@ -43,6 +43,7 @@ import {
   isWalletPaid,
   isWalletShort,
   PAYMENT_CHOICE_LABEL,
+  refundDueNote,
   refundOnCancel,
   SOURCE_BADGE,
 } from "./order-rules";
@@ -140,6 +141,7 @@ function paymentText(order) {
   if (order.status === "cancelled" && refundOnCancel(order) > 0) {
     return `Refunded ${rupees(refundOnCancel(order))} to wallet`;
   }
+  if (refundDueNote(order)) return refundDueNote(order);
   if (isWalletPaid(order)) return "Paid (Wallet)";
   if (order.payment_status === "paid") {
     return order.payment_method ? `Paid (${order.payment_method})` : "Paid";

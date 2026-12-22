@@ -5,8 +5,11 @@
 // CANCEL (decision 2026-12-11) replaced "Cancel deletes for good". Cancel now
 // goes through the admin_cancel_order database function: the order stays,
 // marked cancelled; a wallet hold is released (the hold is computed from live
-// orders, so cancelling is what releases it); and money already paid by UPI or
-// from the wallet goes back to the customer's wallet. "Delete for good" is a
+// orders, so cancelling is what releases it); and money already paid from the
+// wallet goes back to the customer's wallet. Since 2026-12-22 money paid by UPI
+// or cash does NOT go to the wallet: admin_cancel_order returns it as
+// refund_due, to be returned by hand (UPI outside the app, or the existing
+// wallet adjustment in More). "Delete for good" is a
 // separate action for unpaid orders only, through admin_delete_order, which
 // refuses anything with a payment record.
 
@@ -82,12 +85,49 @@ export const isWalletHeld = (o) =>
   o?.status !== "delivered" &&
   o?.status !== "cancelled";
 
-// Mirrors admin_cancel_order: a paid UPI or wallet order with a total goes
-// back to the wallet. Cash was handed over in person and is not refunded here.
+const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN");
+
+// Mirrors admin_cancel_order (2026-12-22): only an order paid from the wallet
+// goes back to the wallet (refunded_to_wallet).
 export function refundOnCancel(o) {
-  if (o?.payment_status !== "paid") return 0;
-  if (!["upi", "wallet"].includes(o?.payment_method)) return 0;
+  if (o?.payment_status !== "paid" || o?.payment_method !== "wallet") return 0;
   return num(o?.total) > 0 ? num(o.total) : 0;
+}
+
+// Mirrors admin_cancel_order's refund_due: money paid any other way (UPI or
+// cash) is returned by hand. The app does not move it anywhere.
+export function refundDueOnCancel(o) {
+  if (o?.payment_status !== "paid" || o?.payment_method === "wallet") return 0;
+  return num(o?.total) > 0 ? num(o.total) : 0;
+}
+
+// "UPI", "cash": how a paid order was paid, for the refund lines below
+export const paidWith = (o) =>
+  o?.payment_method === "upi" ? "UPI" : o?.payment_method === "cash" ? "cash" : o?.payment_method || "UPI or cash";
+
+// The confirm question says which of the two will happen before a paid order
+// is cancelled; empty when no money has been paid.
+export function cancelMoneyLine(o) {
+  const back = refundOnCancel(o), due = refundDueOnCancel(o);
+  if (back > 0) return `${rupees(back)} paid from the wallet goes back to their wallet.`;
+  if (due > 0) return `${rupees(due)} was paid by ${paidWith(o)}. It does not go to the wallet: you refund it by hand.`;
+  return "";
+}
+
+// What to say once admin_cancel_order has answered.
+export function cancelledMessage(r, o, wasHeld = false) {
+  const back = num(r?.refunded_to_wallet), due = num(r?.refund_due);
+  if (back > 0) return `Refunded ${rupees(back)} to wallet.`;
+  if (due > 0) return `Cancelled. ${rupees(due)} was paid by ${paidWith(o)}. Please refund it by hand.`;
+  return wasHeld ? "Cancelled. Wallet hold released." : "Cancelled.";
+}
+
+// On a cancelled order paid outside the wallet, said from the row itself so it
+// is still true after a reload. Empty for anything else.
+export function refundDueNote(o) {
+  if (o?.status !== "cancelled") return "";
+  const due = refundDueOnCancel(o);
+  return due > 0 ? `${rupees(due)} was paid. Refund by hand if you haven't yet.` : "";
 }
 
 /* ------------------------------------------------ the actions */
@@ -106,19 +146,29 @@ export const canDelete = (o) =>
 // Restore puts a cancelled order back to confirmed. Not past the cutoff —
 // the batch for that day is already being bought — and never one that was
 // refunded to the wallet, which would give the customer the paneer and the
-// money both.
+// money both. One paid by UPI or cash may already have been refunded by hand,
+// which the app cannot know: it can be restored, but only after `warn` has
+// been shown and answered (never with one tap).
 export function restoreCheck(o, settings, now) {
-  if (o?.status !== "cancelled") return { ok: false, reason: null };
+  if (o?.status !== "cancelled") return { ok: false, reason: null, warn: null };
   if (refundOnCancel(o) > 0) {
     return {
       ok: false,
       reason: "Refunded to the wallet, so it can't be restored. Add a new order instead.",
+      warn: null,
     };
   }
   if (isPastCutoff(o.delivery_date, settings, now)) {
-    return { ok: false, reason: "Past the cutoff for this day, so it can't be restored." };
+    return { ok: false, reason: "Past the cutoff for this day, so it can't be restored.", warn: null };
   }
-  return { ok: true, reason: null };
+  const due = refundDueOnCancel(o);
+  return {
+    ok: true,
+    reason: null,
+    warn: due > 0
+      ? `${rupees(due)} was paid by ${paidWith(o)}. It may already have been refunded by hand. Restore anyway?`
+      : null,
+  };
 }
 
 // What restoring writes. A wallet order takes its hold back; if the wallet no
@@ -162,7 +212,7 @@ export function paymentSentence(o, rupees) {
 // the old amount. The delivery date can still be moved.
 export const isEditLocked = (o) => o?.payment_status === "paid";
 export const EDIT_LOCKED_MESSAGE =
-  "This order is paid. Cancel it to refund to the wallet, then add a new order.";
+  "This order is paid. To change it, cancel it and add a new order.";
 
 /* ------------------------------------------------ badges */
 

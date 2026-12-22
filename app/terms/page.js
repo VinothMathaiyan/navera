@@ -27,7 +27,7 @@ export default function TermsPage() {
       <article className="bl-article bl-legal">
         <header>
           <h1>Terms of use</h1>
-          <p className="bl-updated">Last updated: 17 December 2026</p>
+          <p className="bl-updated">Last updated: 22 December 2026</p>
           <p className="bl-intro">
             These are the terms for ordering from {BRAND} through our website
             or app. We have kept them short and plain. By placing an order, you
@@ -113,9 +113,24 @@ export default function TermsPage() {
             Navera wallet money can only be used for Navera products. It cannot
             be transferred to another person or withdrawn as cash. If you want
             your unused balance back, message us on WhatsApp and we will refund
-            it. Details are on our{" "}
+            it within 7 days. Details are on our{" "}
             <Link href="/refunds">refund and cancellation policy</Link>.
           </p>
+        </section>
+
+        <section>
+          <h2>Refer &amp; Earn</h2>
+          <ul>
+            <li>
+              You and your friend each get the reward shown in the app after
+              your friend&apos;s first order is delivered and paid.
+            </li>
+            <li>
+              The reward comes off an order placed in the app or on this
+              website. It does not apply to orders placed on WhatsApp.
+            </li>
+            <li>It cannot be exchanged for cash.</li>
+          </ul>
         </section>
 
         <section>

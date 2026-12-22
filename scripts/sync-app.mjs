@@ -7,7 +7,7 @@
 //   public/     the local server's farm-photo folder (only a README); the app reads photos through the local /api
 // native.js and push.js stay: index.html loads them, and in a browser they do nothing (public/platform.js).
 //
-// The copied index.html gets the website's title, description and icon; nothing else in the app is changed.
+// The copied index.html gets the website's title, description, icon and link-preview tags; nothing else in the app is changed.
 // Source folder: NAVERA_APP_DIR, else ../navera-app.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -49,6 +49,19 @@ const swap = (re, to, what) => {
 swap(/<title>[^<]*<\/title>/, `<title>${esc(TITLE)}</title>\n<meta name="description" content="${esc(DESCRIPTION)}">`, '<title>');
 html = html.replace(/\n<meta name="description"[^>]*>(?=[\s\S]*<meta name="description")/, ''); // never two
 swap(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/favicon.ico">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">', 'icon link');
+// the link preview (WhatsApp and others), the same as the other pages get from app/layout.js. One fixed URL,
+// so a shared /?ref=ABC link shows the same preview. public/og-image.png: the logo on its cream, 1200 x 630.
+const SITE = 'https://naverafresh.in';
+const preview = [
+  ['property', 'og:type', 'website'], ['property', 'og:site_name', 'Navera Fresh'], ['property', 'og:url', SITE + '/'],
+  ['property', 'og:title', TITLE], ['property', 'og:description', DESCRIPTION],
+  ['property', 'og:image', SITE + '/og-image.png'], ['property', 'og:image:width', '1200'], ['property', 'og:image:height', '630'],
+  ['property', 'og:image:alt', 'Navera Fresh Paneer logo'],
+  ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', TITLE], ['name', 'twitter:description', DESCRIPTION],
+  ['name', 'twitter:image', SITE + '/og-image.png'],
+].map(([k, n, v]) => `<meta ${k}="${n}" content="${esc(v)}">`).join('\n');
+html = html.replace(/\n<meta (property="og:|name="twitter:)[^>]*>/g, ''); // never twice
+swap(/<meta name="description"[^>]*>/, m => m + '\n' + preview, 'description');
 fs.writeFileSync(indexPath, html);
 
 // which app commit this copy came from
