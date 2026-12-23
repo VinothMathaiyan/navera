@@ -40,6 +40,9 @@ import Suppliers from "./Suppliers";
 import Production from "./Production";
 import AllOrders from "./AllOrders";
 import Deliver from "./Deliver";
+import PaymentsToCheck from "./PaymentsToCheck";
+import { claimedOrderIds, markSaysPaid, toCheckCount } from "./order-payments";
+import PaySettings from "./PaySettings";
 import PayScanButton from "./PayScan";
 import { RemindDialog, RemindersPanel } from "./Reminders";
 import Plan from "./Plan";
@@ -439,11 +442,32 @@ export default function AdminDashboard() {
     loadOpenRequests();
   }, [loadOpenRequests]);
 
+  // Payments made in the app (2026-12-22): Deliver › Payments to check, the
+  // badge on the Deliver tab, and "Says paid, check" in the order lists.
+  const [payments, setPayments] = useState([]);
+  const loadPayments = useCallback(async () => {
+    if (!session) return;
+    try {
+      setPayments((await adminRpc("admin_order_payments")) ?? []);
+    } catch (e) {
+      if (e instanceof SessionExpired) dropToLogin();
+      else setError(e.message);
+    }
+  }, [session, dropToLogin]);
+  useEffect(() => {
+    loadPayments();
+  }, [loadPayments]);
+  const paymentsToCheck = toCheckCount(payments);
+  const claimedIds = useMemo(() => claimedOrderIds(payments), [payments]);
+  const shownAll = useMemo(() => markSaysPaid(allOrders, claimedIds), [allOrders, claimedIds]);
+  const shownDay = useMemo(() => markSaysPaid(orders, claimedIds), [orders, claimedIds]);
+  const shownWeek = useMemo(() => markSaysPaid(weekOrders, claimedIds), [weekOrders, claimedIds]);
+
   // A status or payment change can affect any of these lists, so all are
   // refreshed together rather than leaving one showing a stale badge.
   const reloadAll = useCallback(async () => {
-    await Promise.all([loadOrders(), loadWeek(), loadAllOrders()]);
-  }, [loadOrders, loadWeek, loadAllOrders]);
+    await Promise.all([loadOrders(), loadWeek(), loadAllOrders(), loadPayments()]);
+  }, [loadOrders, loadWeek, loadAllOrders, loadPayments]);
 
   /* ------------------------------------------------ forecast */
 
@@ -586,7 +610,10 @@ export default function AdminDashboard() {
           type="button"
           className="ad-tab"
           aria-pressed={view === "deliver"}
-          onClick={() => setView("deliver")}
+          onClick={() => {
+            setView("deliver");
+            loadPayments(); // opening the tab shows the latest payments to check
+          }}
         >
           {/* "Deliver & Remind" (2026-12-17): wraps to two lines on a phone;
               the badge stays with it. */}
@@ -594,6 +621,14 @@ export default function AdminDashboard() {
           {dueCount > 0 && (
             <span className="ad-tab-badge" aria-label={`${dueCount} reminder${dueCount === 1 ? "" : "s"} due`}>
               {dueCount}
+            </span>
+          )}
+          {paymentsToCheck > 0 && (
+            <span
+              className="ad-tab-badge is-pay"
+              aria-label={`${paymentsToCheck} payment${paymentsToCheck === 1 ? "" : "s"} to check`}
+            >
+              {paymentsToCheck}
             </span>
           )}
         </button>
@@ -632,6 +667,7 @@ export default function AdminDashboard() {
               rather than in their own tabs — four-plus tabs do not fit a
               360px handset comfortably. loadReference reloads products too,
               so the manual-entry form picks up a new price immediately. */}
+          {settings && <PaySettings settings={settings} onSaved={setSettings} />}
           {settings && <ReferralSettings settings={settings} onSaved={setSettings} />}
           <Products onExpired={dropToLogin} onProductsChanged={loadReference} />
           <Areas
@@ -681,11 +717,11 @@ export default function AdminDashboard() {
             settings={settings}
             today={today}
             weekDates={weekDates}
-            weekOrders={weekOrders}
+            weekOrders={shownWeek}
             date={date}
             onDate={setDate}
-            dayOrders={orders}
-            allOrders={allOrders}
+            dayOrders={shownDay}
+            allOrders={shownAll}
             entryOpen={entryOpen}
             onAdd={() => setEntryOpen(true)}
             entry={
@@ -717,8 +753,9 @@ export default function AdminDashboard() {
           {error && <div className="ad-err">{error}</div>}
           {remindersPanel}
           {remindMsg && <p className="ad-rm-msg" role="status">{remindMsg}</p>}
+          <PaymentsToCheck payments={payments} onChanged={reloadAll} onExpired={dropToLogin} />
           <Deliver
-            orders={allOrders}
+            orders={shownAll}
             settings={settings}
             today={today}
             onRefresh={reloadAll}
@@ -786,7 +823,7 @@ export default function AdminDashboard() {
           ) : (
             <AllOrders
               adminEmail={session?.email}
-              orders={allOrders}
+              orders={shownAll}
               settings={settings}
               loading={loading}
               onRefresh={reloadAll}

@@ -78,6 +78,7 @@ export default function DeleteAccountPage() {
             <li>Any order still on its way must be delivered or cancelled first.</li>
             <li>Any amount due must be paid first.</li>
             <li>If you have money in your wallet, we will refund it first.</li>
+            <li>If we are still checking a payment from you, we finish that first.</li>
           </ul>
         </section>
       </article>

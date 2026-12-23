@@ -101,8 +101,8 @@ export default function PrivacyPage() {
               code.
             </li>
             <li>
-              Cashfree, which handles the payment if you add money to your
-              wallet.
+              Cashfree, which handles the payment if you pay online for an
+              order or add money to your wallet.
             </li>
             <li>
               Google Firebase, which delivers notifications if you allow them
@@ -121,9 +121,9 @@ export default function PrivacyPage() {
           <p>
             We keep your details while you have an account. If you delete your
             account, we remove your name, flat, email, date of birth, weekly
-            plan, ratings, sign-in, notification details and messages. We keep past order numbers, amounts and
-            wallet records, without your name, because we need them for our
-            accounts.
+            plan, ratings, sign-in, notification details and messages. We keep
+            past order numbers, amounts and wallet records, without your name,
+            because we need them for our accounts.
           </p>
         </section>
 

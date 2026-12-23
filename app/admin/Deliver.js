@@ -406,6 +406,9 @@ function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
           {!delivered && kind === "done" && order.order_type !== "sample" && (
             <> · <span className="ad-dl-state">already paid</span></>
           )}
+          {!delivered && order.says_paid && kind !== "done" && kind !== "wallet" && (
+            <> · <span className="ad-dl-state is-check">Says paid, check</span></>
+          )}
         </div>
       </div>
       <CallLink phone={c.phone} name={c.name} />
