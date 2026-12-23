@@ -69,10 +69,6 @@ export default function PrivacyPage() {
               or wallet). We never see your card, bank or UPI PIN details. You
               pay in your own UPI app.
             </li>
-            <li>
-              If you type the name on your UPI account when you tell us you
-              have paid, we use it only to find your payment.
-            </li>
             <li>Your Navera wallet history (money added, spent and refunded).</li>
             <li>Ratings and comments you give us.</li>
             <li>Your reminder and offer settings.</li>
@@ -125,10 +121,9 @@ export default function PrivacyPage() {
           <p>
             We keep your details while you have an account. If you delete your
             account, we remove your name, flat, email, date of birth, weekly
-            plan, ratings, sign-in, notification details, messages and the name
-            on your UPI account if you gave it. We keep past order numbers, amounts and
-            wallet records, without your name, because we need them for our
-            accounts.
+            plan, ratings, sign-in, notification details and messages. We keep
+            past order numbers, amounts and wallet records, without your name,
+            because we need them for our accounts.
           </p>
         </section>
 

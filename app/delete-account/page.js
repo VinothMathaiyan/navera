@@ -60,8 +60,7 @@ export default function DeleteAccountPage() {
           <h2>What gets deleted</h2>
           <p>
             Your name, flat, email, date of birth, weekly plan, ratings,
-            requests, notification details, messages, the name on your UPI
-            account if you gave it, and sign-in.
+            requests, notification details, messages and sign-in.
           </p>
         </section>
 
