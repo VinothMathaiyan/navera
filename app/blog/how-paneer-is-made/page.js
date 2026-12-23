@@ -75,7 +75,7 @@ export default async function HowPaneerIsMadePost() {
         <section aria-labelledby="two">
           <h2 id="two">Just two ingredients</h2>
           <p>
-            Fresh milk from village cows raised with care, around 100 km away
+            Fresh milk from village cows raised with care, around 150 km away
             from Chennai, and fresh lemon juice. Nothing more. No vinegar, no
             preservatives, no additives.
           </p>

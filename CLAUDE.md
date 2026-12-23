@@ -12,7 +12,7 @@ preservatives, no additives. Prepared after the order is placed, not stocked.
 Operated by Gowri. FSSAI 22426358000260.
 
 The milk is described to customers as **"From free-roaming cared cows, around
-100 km away from Chennai."** — see the sourcing rule under Business rules.
+150 km away from Chennai."** — see the sourcing rule under Business rules.
 "Country cow milk" is the old wording and must not go back on the site.
 
 This repo is the customer-facing ordering site: Next.js (App Router), talking
@@ -1799,7 +1799,7 @@ commit).
   backend-computed value the date picker uses — so there is one source of
   truth and no second date calculation to drift.
 - **Sourcing claim (founder-confirmed, 2026-08-13).** The customer-facing
-  wording is exactly: **"From free-roaming cared cows, around 100 km away from
+  wording is exactly: **"From free-roaming cared cows, around 150 km away from
   Chennai."** It replaced "Country cow milk and fresh lemon. Nothing else." in
   the masthead, and "Country cow milk, brought in for your order." in the
   timeline (now "Milk from free-roaming cared cows, brought in for your

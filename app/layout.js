@@ -2,7 +2,7 @@ import "./globals.css";
 
 const TITLE = "Navera Fresh Paneer — Prepared after your order";
 const DESCRIPTION =
-  "From free-roaming cared cows, around 100 km away from Chennai. Milk and fresh lemon, nothing else. Prepared after your order and delivered fresh to your door.";
+  "From free-roaming cared cows, around 150 km away from Chennai. Milk and fresh lemon, nothing else. Prepared after your order and delivered fresh to your door.";
 
 // The link preview (WhatsApp, Facebook, X and others) for every page of this site. A page with its own
 // title or description still shows this image. The home page is the app's index.html, which gets the
