@@ -168,7 +168,7 @@ Core positioning:
 
 - Freshly prepared
 - Prepared after the customer orders
-- Country Cow Milk
+- Free-Roaming Cow Milk
 - Milk + Lemon
 - No preservatives
 - No vinegar
@@ -257,7 +257,7 @@ Core message:
 
 Supporting trust points:
 
-- Country Cow Milk
+- Free-Roaming Cow Milk
 - Milk + Lemon, nothing else
 - No Preservatives
 - Prepared After You Order

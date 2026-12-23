@@ -36,7 +36,7 @@ export default function Masthead({ lede = true }) {
             <em>Prepared after your order.</em>
           </h1>
           <p className="two">
-            From free-roaming cared cows, around 100 km away from Chennai.
+            From free-roaming cared cows, around 150 km away from Chennai.
           </p>
         </>
       )}
