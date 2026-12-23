@@ -337,7 +337,7 @@ function LeadOrder({ order, label }) {
         </>
       )}
       <div className="k">
-        {order.status === "delivered" ? "Paid on delivery" : "To pay on delivery"}
+        {order.status === "delivered" ? "Paid on delivery" : "To pay after delivery"}
       </div>
       <div className="v">{rupees(order.total)}</div>
       <div className="ordid">Order {order.reference}</div>

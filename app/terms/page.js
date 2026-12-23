@@ -106,7 +106,7 @@ export default function TermsPage() {
         <section>
           <h2>Paying</h2>
           <ul>
-            <li>Pay on delivery, by UPI or cash, or</li>
+            <li>Pay after delivery, by UPI or cash, or</li>
             <li>pay in the app by UPI, when the app offers it, or</li>
             <li>pay from your Navera wallet in the app.</li>
           </ul>

@@ -2032,3 +2032,17 @@ X kg of Y kg sold", plus "· + S samples" only when there are any.
   `product:products(kind)`. Sizes are biggest first, like every pack line.
 - Checked on the Preview against DEV orders with four temporary batches
   (deleted afterwards; DEV `batches` is empty again).
+
+## Payment choice at checkout — 2026-12-23 (branch `feat/simple-payment-choice`)
+
+App side lives in navera-app (`test-checkout.js`, README "Paying at checkout").
+
+- One-time orders: **Pay now** (listed first, only while `settings.pay_online_enabled`
+  and the amount is over 0) and **Pay after delivery** (the default). Weekly
+  plans: only Pay after delivery.
+- **Pay now still places the order as `cod`**, then opens the Pay panel for that
+  order and starts Cashfree. So an order's "Chose Pay on delivery" in the admin
+  does not mean the customer skipped Pay now; `order_payments` shows the tries.
+  Closed or failed, the order stays placed.
+- Customer wording is "Pay after delivery" (app, Terms, `/my/<token>`). Admin
+  wording, WhatsApp templates and stored values still say pay on delivery / `cod`.

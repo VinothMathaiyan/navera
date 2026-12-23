@@ -1,3 +1,3 @@
-navera-app b0245b4 on feat/pay-orders-upi
-Pay: one bar above the tabs and one small panel
-Copied 2026-12-23T03:50:26.610Z by npm run sync-app.
+navera-app b4581bb on feat/simple-payment-choice
+Checkout: Pay now or Pay after delivery
+Copied 2026-12-23T06:06:42.510Z by npm run sync-app.
