@@ -1812,7 +1812,8 @@ commit).
   WhatsApp button and the FSSAI licence line, nothing else. Do not reinstate a
   location line or invent a substitute.
   - 2026-12-30, founder request: Facebook and Instagram were added to the footer
-    (`FooterLinks.js`) and to the app's Home and Help & support, as icons only.
+    (`FooterLinks.js`) and to the app's Home and Help & support, as icons only
+    (the real brand colours, no words).
 - Areas: Casagrand, Castle, Airview, Navins Jayram. "Casagrand" is known to
   possibly need a more specific name (e.g. "Casagrand Irena") later — left
   as-is for now, flagged, not yet changed.

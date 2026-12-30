@@ -358,7 +358,6 @@ button, input, select { font: inherit; color: inherit; }
   justify-content: center;
   width: 44px;
   height: 44px;
-  color: var(--green);
 }
 
 /* ---------------- confirmation / the private page ----------------
