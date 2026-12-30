@@ -345,6 +345,27 @@ button, input, select { font: inherit; color: inherit; }
 }
 .legal-links a:hover { color: var(--green); }
 
+/* Facebook and Instagram, above the policies. Same 44px tap target. */
+.social-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.social-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--green);
+  text-decoration: none;
+}
+
 /* ---------------- confirmation / the private page ----------------
 
    The confirmation used to be React state on the order page; it now lives at
