@@ -15,3 +15,6 @@ export const ADDRESS_LINES = [
   "Villupuram, Tamil Nadu 605103",
 ];
 export const FSSAI = "22426358000260";
+// Navera's own pages; the customer app (navera-app public/index.html, SOCIAL) holds the same two addresses.
+export const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61596946350719";
+export const INSTAGRAM_URL = "https://www.instagram.com/naverafresh/";
