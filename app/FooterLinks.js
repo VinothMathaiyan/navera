@@ -15,7 +15,7 @@ export default function FooterLinks() {
   return (
     <>
       <nav className="social-links" aria-label="Follow Navera">
-          <a href={FACEBOOK_URL} aria-label="Navera on Facebook (opens in a new tab)" {...newTab}>
+        <a href={FACEBOOK_URL} aria-label="Navera on Facebook (opens in a new tab)" {...newTab}>
           <svg {...icon}><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" /></svg>
         </a>
         <a href={INSTAGRAM_URL} aria-label="Navera on Instagram (opens in a new tab)" {...newTab}>
