@@ -12,8 +12,9 @@ comment on column public.customers.home_type is
 
 -- Moving to a listed apartment (admin or customer app) or deleting the
 -- customer ends the house marking, whichever function did it.
+-- SECURITY DEFINER because a signed-in admin may not execute _is_other_area.
 create or replace function public._customers_home_type() returns trigger
-language plpgsql set search_path to '' as $$
+language plpgsql security definer set search_path to '' as $$
 begin
   if new.home_type is not null
      and (new.deleted_at is not null or not public._is_other_area(new.delivery_area_id)) then
