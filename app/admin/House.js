@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import { isOtherName } from "./other-area-rules";
-import { houseAddress, houseFields, housePlace, sameArea } from "./place";
+import { houseAddress, houseArea, houseFields, housePlace, isHouse, isHouseArea, sameArea } from "./place";
 
 export function HomeSwitch({ value, onChange, disabled }) {
   return (
@@ -27,8 +27,14 @@ export function HouseFields({ area, address, onArea, onAddress, disabled }) {
   const [known, setKnown] = useState([]);
   useEffect(() => {
     let alive = true;
-    db("customers?select=other_area_name&home_type=eq.house&deleted_at=is.null&other_area_name=not.is.null")
-      .then((rows) => alive && setKnown([...new Set((rows ?? []).map((r) => r.other_area_name))].sort()))
+    Promise.all([
+      db("customers?select=other_area_name&home_type=eq.house&deleted_at=is.null&other_area_name=not.is.null"),
+      db("delivery_areas?select=name&is_active=eq.true"),
+    ])
+      .then(([rows, areas]) => {
+        const towns = (areas ?? []).map((a) => a.name).filter(isHouseArea);
+        if (alive) setKnown([...new Set([...(rows ?? []).map((r) => r.other_area_name), ...towns])].sort());
+      })
       .catch(() => {});
     return () => {
       alive = false;
@@ -71,10 +77,10 @@ export function HouseFields({ area, address, onArea, onAddress, disabled }) {
 
 /* In a customer's detail, for someone on Other: save them as an individual
    house, or correct a house's address. customer: their
-   admin_other_area_customers row. */
+   admin_other_area_customers row, or a Villupuram customer's. */
 export function SaveAsHouse({ customer, onSaved, onExpired }) {
-  const house = customer.home_type === "house";
-  const [area, setArea] = useState(house ? customer.other_area_name ?? "" : "");
+  const house = isHouse(customer);
+  const [area, setArea] = useState(houseArea(customer));
   const [address, setAddress] = useState(houseAddress(customer));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -89,7 +95,7 @@ export function SaveAsHouse({ customer, onSaved, onExpired }) {
       if (!other) throw new Error("The Other community is missing, so a house can't be saved.");
       const rows = await db(`customers?id=eq.${customer.id}&select=id`, {
         method: "PATCH",
-        body: houseFields({ otherAreaId: other.id, area, address }),
+        body: houseFields({ otherAreaId: other.id, area, address, areas }),
         prefer: "return=representation",
       });
       if (!rows?.length) throw new Error("Nothing was saved. Refresh and try again.");

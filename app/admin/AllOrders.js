@@ -47,7 +47,7 @@ import {
   refundOnCancel,
   SOURCE_BADGE,
 } from "./order-rules";
-import { ALL_APARTMENTS, ALL_HOUSES, inPlace, placeOf } from "./place";
+import { ALL_APARTMENTS, ALL_HOUSES, inPlace, isHouse, placeOf } from "./place";
 import { addressLine as addressText, areaOf } from "./deliver-round";
 import { DATE_PRESETS, countPacks, presetRange } from "./date-presets";
 import { BULK_ACTIONS, idChunks, idFilter, planBulk, undoWrites } from "./bulk";
@@ -112,7 +112,7 @@ function packSummary(items) {
 
 function community(customer) {
   const area = placeOf(customer);
-  const flat = customer?.flat;
+  const flat = isHouse(customer) ? "" : customer?.flat; // a house's address has its own line
   if (area && flat) return `${area}, ${flat}`;
   return area || flat || "—";
 }

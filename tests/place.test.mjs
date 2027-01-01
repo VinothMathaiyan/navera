@@ -1,7 +1,7 @@
 // Individual houses beside apartments. Run with `npm test`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ALL_APARTMENTS, ALL_HOUSES, apartmentFields, houseAddress, houseFields, inPlace, placeOf, sameArea, whereText } from "../app/admin/place.js";
+import { ALL_APARTMENTS, ALL_HOUSES, apartmentFields, houseAddress, houseArea, houseFields, inPlace, isHouse, placeOf, sameArea, whereText } from "../app/admin/place.js";
 import { addressLine, buildRound, groupOf } from "../app/admin/deliver-round.js";
 import { deliveryGroups } from "../app/admin/start-delivery.js";
 import { buildRegulars, groupRegulars } from "../app/admin/regulars-rules.js";
@@ -93,4 +93,27 @@ test("a door number the customer typed in the app's own flat box shows in the ad
   assert.equal(houseAddress({ ...house("X", "Kolapakkam", "124 Main Road"), flat: "12" }), "12, 124 Main Road");
   assert.equal(houseAddress({ ...house("X", "Kolapakkam"), flat: "12" }), "12");
   assert.equal(houseAddress(flat("Y", "Airview", "B2")), "");
+});
+
+test("Villupuram is a community of houses: grouped and filtered with them, address from flat", () => {
+  const v = flat("V", "Villupuram", "Jewellery Shop");
+  assert.equal(isHouse(v), true);
+  assert.equal(whereText(v), "Houses · Villupuram · Jewellery Shop");
+  assert.equal(houseArea(v), "Villupuram");
+  assert.equal(inPlace(placeOf(v), ALL_HOUSES), true);
+  assert.equal(inPlace(placeOf(v), ALL_APARTMENTS), false);
+  assert.equal(groupOf(order(v)), "Houses · Villupuram");
+  assert.equal(addressLine(order(v)), "Jewellery Shop");
+  const names = buildRound([order(v), order(B), order(flat("F", "Airview", "B2"))], DAY).communities.map((c) => c.name);
+  assert.equal(names[0], "Airview");
+  assert.ok(names.includes("Houses · Villupuram"));
+  const { rows } = buildCustomerModel([order(v, { delivery_area_id: "v" })], { areaNames: { v: "Villupuram" }, today: DAY });
+  assert.equal(rows[0].community, "Houses · Villupuram");
+});
+
+test("saving a house in Villupuram keeps it on that community, either spelling", () => {
+  const areas = [{ id: "o", name: "Other" }, { id: "v", name: "Villupuram" }];
+  const own = { delivery_area_id: "v", home_type: null, other_area_name: null, address_line: null, flat: "9 Advocate Street" };
+  for (const area of ["Villupuram", " viluppuram "]) assert.deepEqual(houseFields({ otherAreaId: "o", area, address: "9 Advocate Street", areas }), own);
+  assert.equal(houseFields({ otherAreaId: "o", area: "Tambaram", address: "", areas }).delivery_area_id, "o");
 });
