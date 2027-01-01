@@ -3103,3 +3103,16 @@
 .ad-rg-save .cta { margin-top: 0; max-width: 640px; }
 .ad-rg-save .ad-err { margin: 0 0 10px; max-width: 640px; }
 .ad-lastpacks { margin: 0 0 6px; }
+
+/* Individual houses (2027-01-01): the full address box, like the inputs beside it. */
+.ad .field textarea {
+  display: block;
+  width: 100%;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 13px 12px;
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}

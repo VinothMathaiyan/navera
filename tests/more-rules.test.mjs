@@ -99,7 +99,7 @@ test("customer search strips PostgREST syntax and needs two characters", () => {
   assert.equal(m.customerSearchPath(" a "), null);
   assert.equal(
     m.customerSearchPath("a,b)(or=*.x"),
-    "customers?select=id,name,phone,flat,area:delivery_areas(name)" +
+    "customers?select=id,name,phone,flat,home_type,other_area_name,address_line,area:delivery_areas(name)" +
       "&or=(name.ilike.*aborx*,phone.like.*aborx*)&order=name.asc&limit=20"
   );
   assert.ok(m.customerSearchPath("9000").includes("phone.like.*9000*"));

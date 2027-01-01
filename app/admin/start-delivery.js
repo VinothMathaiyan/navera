@@ -16,7 +16,7 @@
 // Pure apart from startDelivery / undoStartDelivery, which take `db` (lib/admin's)
 // as an argument so they can be tested without a network.
 
-import { areaOf, byCommunity, isOtherOrder, OTHER_AREA } from "./deliver-round";
+import { byCommunity, groupOf, OTHER_AREA } from "./deliver-round";
 
 export const STARTABLE = ["confirmed", "preparing"];
 const isStartable = (o) => STARTABLE.includes(o?.status);
@@ -31,7 +31,7 @@ export function deliveryGroups(orders, date) {
   const map = new Map();
   for (const o of orders ?? []) {
     if (o?.delivery_date !== date || o.status === "cancelled") continue;
-    const name = isOtherOrder(o) ? OTHER_AREA : areaOf(o);
+    const name = groupOf(o);
     if (!map.has(name)) map.set(name, []);
     map.get(name).push(o);
   }

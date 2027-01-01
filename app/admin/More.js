@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminRpc, db, SessionExpired } from "../../lib/admin";
+import { placeOf, whereText } from "./place";
 import {
   buildShortList,
   checkCredit,
@@ -147,7 +148,7 @@ export default function More({ settings, today, areas, openRequests, onRequestsC
 const PLAN_SELECT =
   "id,status,weekday,payment_choice,paused_from,paused_until,started_on," +
   "moved_reason,moved_from_weekday,moved_until," +
-  "customer:customers(id,name,phone,flat,area:delivery_areas(name))," +
+  "customer:customers(id,name,phone,flat,home_type,other_area_name,address_line,area:delivery_areas(name))," +
   "items:subscription_items(quantity,product:products(weight_grams,price,subscriber_price))," +
   "skips:subscription_skips(delivery_date)";
 
@@ -216,7 +217,7 @@ function Plans({ today, onExpired }) {
                 <div>
                   <div className="ad-order-name">{c.name ?? "Unknown"}</div>
                   <div className="ad-order-where">
-                    {c.area?.name ?? "—"} · {c.flat ?? "—"} · {c.phone ?? "—"}
+                    {whereText(c)} · {c.phone ?? "—"}
                   </div>
                 </div>
                 <span className={`ad-status st-plan-${p.status}`}>{planStatusText(p)}</span>
@@ -251,7 +252,7 @@ function Plans({ today, onExpired }) {
 
 const SHORT_ORDER_SELECT =
   "id,reference,delivery_date,status,payment_status,wallet_short,total," +
-  "customer:customers(id,name,phone,flat,area:delivery_areas(name))";
+  "customer:customers(id,name,phone,flat,home_type,other_area_name,address_line,area:delivery_areas(name))";
 
 function Wallet({ timezone, onExpired }) {
   return (
@@ -270,7 +271,7 @@ function ShortList({ timezone, onExpired }) {
   );
   const failures = useLoad(
     "wallet_debit_failures?select=order_id,needed,balance,created_at," +
-      `customer:customers(id,name,phone,flat,area:delivery_areas(name)),order:orders(${SHORT_ORDER_SELECT})` +
+      `customer:customers(id,name,phone,flat,home_type,other_area_name,address_line,area:delivery_areas(name)),order:orders(${SHORT_ORDER_SELECT})` +
       "&order=created_at.desc",
     onExpired
   );
@@ -322,7 +323,7 @@ function ShortList({ timezone, onExpired }) {
                   <th scope="row">
                     {r.customer?.name ?? "—"}
                     <span className="ad-table-sub">
-                      {r.customer?.area?.name ?? "—"} · {r.customer?.flat ?? "—"} ·{" "}
+                      {whereText(r.customer)} ·{" "}
                       {r.customer?.phone ?? "—"}
                     </span>
                   </th>
@@ -409,7 +410,7 @@ function CustomerWallet({ timezone, onExpired }) {
               <button type="button" className="ad-mo-pick" onClick={() => setCustomer(c)}>
                 <strong>{c.name}</strong>
                 <span>
-                  {c.phone} · {c.area?.name ?? "—"} · {c.flat ?? "—"}
+                  {c.phone} · {whereText(c)}
                 </span>
               </button>
             </li>
@@ -458,7 +459,7 @@ function WalletDetail({ customer, timezone, onClose, onExpired }) {
         <div>
           <div className="ad-order-name">{customer.name}</div>
           <div className="ad-order-where">
-            {customer.phone} · {customer.area?.name ?? "—"} · {customer.flat ?? "—"}
+            {customer.phone} · {whereText(customer)}
           </div>
         </div>
         <button type="button" className="ad-mini" onClick={onClose}>
@@ -671,7 +672,7 @@ function AddCredit({ customer, onDone, onExpired }) {
 
 const REQUEST_SELECT =
   "id,reason,preferred_weekday,note,created_at,handled_at," +
-  "customer:customers(name,phone,flat,area:delivery_areas(name))," +
+  "customer:customers(name,phone,flat,home_type,other_area_name,address_line,area:delivery_areas(name))," +
   "area:delivery_areas(name),order:orders(reference)";
 
 function Requests({ timezone, onChanged, onExpired }) {
@@ -1009,7 +1010,7 @@ function timeOf(ts, timezone) {
 
 const REVIEW_SELECT =
   "id,rating,comment,approved,created_at," +
-  "customer:customers(name,flat,area:delivery_areas(name))," +
+  "customer:customers(name,flat,home_type,other_area_name,address_line,area:delivery_areas(name))," +
   "order:orders(reference,delivery_date,status)";
 
 function Ratings({ timezone, onExpired }) {
@@ -1063,7 +1064,7 @@ function Ratings({ timezone, onExpired }) {
               <div>
                 <div className="ad-order-name">{r.customer?.name ?? "Unknown"}</div>
                 <div className="ad-order-where">
-                  {r.customer?.area?.name ?? "—"} · {r.order?.reference ?? "—"} ·{" "}
+                  {placeOf(r.customer) || "—"} · {r.order?.reference ?? "—"} ·{" "}
                   {shortDate(r.order?.delivery_date)}
                 </div>
               </div>

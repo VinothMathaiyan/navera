@@ -3,6 +3,8 @@
 // YYYY-MM-DD string in settings.timezone) — so what these screens say can be
 // tested without rendering anything. See tests/more-rules.test.mjs.
 
+import { isHouse, placeOf } from "./place";
+
 const DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -98,7 +100,7 @@ export function movedNote(plan) {
   return `Moved${from} because ${why}${until}.`;
 }
 
-export const planArea = (plan) => plan?.customer?.area?.name ?? "";
+export const planArea = (plan) => placeOf(plan?.customer);
 
 // Status filter: "live" (active and paused — the default, what is being
 // delivered or will be again), or one status. Apartment by name, "" for all.
@@ -172,7 +174,7 @@ export function customerSearchPath(q) {
   if (clean.length < 2) return null;
   const like = encodeURIComponent(`*${clean}*`);
   return (
-    "customers?select=id,name,phone,flat,area:delivery_areas(name)" +
+    "customers?select=id,name,phone,flat,home_type,other_area_name,address_line,area:delivery_areas(name)" +
     `&or=(name.ilike.${like},phone.like.${like})&order=name.asc&limit=20`
   );
 }
@@ -227,7 +229,7 @@ export const openRequestCount = (rows) => (rows ?? []).filter(isOpenRequest).len
 
 // The apartment the request was made from; the customer's current one if the
 // request carries none.
-export const requestArea = (r) => r?.area?.name ?? r?.customer?.area?.name ?? "";
+export const requestArea = (r) => (isHouse(r?.customer) ? "" : r?.area?.name) || placeOf(r?.customer);
 
 // Opening line for a WhatsApp to a weekly-plan customer. Names the plan's day
 // so the customer knows which plan it is about; nothing else is pre-filled.
