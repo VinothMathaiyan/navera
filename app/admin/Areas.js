@@ -25,6 +25,8 @@ import {
   removedDays,
 } from "./area-days";
 import { OtherMatches } from "./OtherArea";
+import { isOtherName } from "./other-area-rules";
+import { areaTally, housesLine, isHouseArea } from "./place";
 
 // Delivery days per apartment (round 3, 2026-12-11): each community can have
 // its own set, or follow the global days in Settings (delivery_days null).
@@ -64,12 +66,11 @@ export default function Areas({ settings, onExpired, onAreasChanged, onShowOther
 
       // How many customers sit in each area, so deactivating is an informed
       // decision rather than a guess.
-      const customers = await db("customers?select=delivery_area_id");
-      const tally = {};
-      for (const c of customers ?? []) {
-        if (c.delivery_area_id) tally[c.delivery_area_id] = (tally[c.delivery_area_id] ?? 0) + 1;
-      }
-      setCounts(tally);
+      // Deleted customers keep their row, so they are left out.
+      const customers = await db(
+        "customers?select=delivery_area_id,home_type,other_area_name,area:delivery_areas(name)&deleted_at=is.null"
+      );
+      setCounts(areaTally(customers));
     } catch (e) {
       if (e instanceof SessionExpired) onExpired();
       else setError(e.message);
@@ -195,6 +196,167 @@ export default function Areas({ settings, onExpired, onAreasChanged, onShowOther
   }
 
   const ownDays = areas.filter(hasOwnDays);
+  // Other and Villupuram hold the individual houses (./place.js), so they are
+  // listed apart. Neither can be renamed, because the code finds them by name,
+  // and Other can't be turned off: houses are saved on it.
+  const housePlaces = areas.filter((a) => isOtherName(a.name) || isHouseArea(a.name));
+  const apartments = areas.filter((a) => !housePlaces.includes(a));
+
+  function areaRow(a) {
+    const tally = counts[a.id] ?? { apartments: 0, houses: {} };
+    const n = tally.apartments;
+    const other = isOtherName(a.name);
+    const houses = other || isHouseArea(a.name);
+    const editing = editId === a.id;
+    return (
+      <li key={a.id} className={`ad-area${a.is_active ? "" : " is-off"}`}>
+        {editing ? (
+          <div className="ad-area-edit">
+            <input
+              aria-label={`Rename ${a.name}`}
+              value={editName}
+              autoFocus
+              onChange={(e) => setEditName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveName(a.id);
+                if (e.key === "Escape") setEditId(null);
+              }}
+            />
+            <button
+              type="button"
+              className="ad-mini is-primary"
+              disabled={busyId === a.id || !editName.trim()}
+              onClick={() => saveName(a.id)}
+            >
+              Save
+            </button>
+            <button type="button" className="ad-mini" onClick={() => setEditId(null)}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="ad-area-main">
+              <span className="ad-area-name">{other ? "Other areas" : a.name}</span>
+              <span className="ad-area-meta">
+                {houses ? housesLine(tally, other) : `${n} customer${n === 1 ? "" : "s"}`}
+                {!a.is_active && " · hidden from new orders"}
+              </span>
+              <span className="ad-area-meta">
+                {hasOwnDays(a) ? (
+                  <>
+                    <span className="ad-owndays">Own days</span> {dayList(a.delivery_days)}
+                  </>
+                ) : (
+                  `Global days · ${dayList(globalDays)}`
+                )}
+              </span>
+              {saved?.id === a.id && (
+                <span className="ad-notice" role="status">
+                  {saved.text}
+                </span>
+              )}
+            </div>
+            <div className="ad-area-actions">
+              <button
+                type="button"
+                className="ad-mini"
+                aria-expanded={daysId === a.id}
+                onClick={() => (daysId === a.id ? setDaysId(null) : openDays(a))}
+              >
+                Days
+              </button>
+              {!houses && (
+                <button
+                  type="button"
+                  className="ad-mini"
+                  onClick={() => {
+                    setEditName(a.name);
+                    setEditId(a.id);
+                  }}
+                >
+                  Rename
+                </button>
+              )}
+              {!(other && a.is_active) && (
+                <button
+                  type="button"
+                  className="ad-mini"
+                  aria-pressed={a.is_active}
+                  disabled={busyId === a.id}
+                  onClick={() => toggleActive(a)}
+                >
+                  {a.is_active ? "Turn off" : "Turn on"}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {daysId === a.id && (() => {
+          const write = areaDaysWrite(daysMode, daysPick);
+          const after = daysMode === "global" ? globalDays : normaliseDays(daysPick);
+          const note = removalNote(a.name, removedDays(effectiveDays(a, globalDays), after));
+          return (
+            <div className="ad-days-edit" role="group" aria-label={`Delivery days for ${a.name}`}>
+              <label className="ad-mo-tick">
+                <input
+                  type="radio"
+                  name={`days-${a.id}`}
+                  checked={daysMode === "global"}
+                  onChange={() => setDaysMode("global")}
+                />
+                <span>Use the global days ({dayList(globalDays)})</span>
+              </label>
+              <label className="ad-mo-tick">
+                <input
+                  type="radio"
+                  name={`days-${a.id}`}
+                  checked={daysMode === "own"}
+                  onChange={() => setDaysMode("own")}
+                />
+                <span>Its own days</span>
+              </label>
+              {daysMode === "own" && (
+                <div className="ad-days ad-days-pick">
+                  {DAY_SHORT.map((label, d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      className="ad-day"
+                      aria-pressed={daysPick.includes(d)}
+                      onClick={() => toggleDay(d)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!write.ok && <p className="ad-fieldnote">{write.error}</p>}
+              {note && (
+                <p className="ad-days-warn" role="note">
+                  {note}
+                </p>
+              )}
+              {daysError && <div className="ad-err" role="alert">{daysError}</div>}
+              <div className="ad-area-actions">
+                <button
+                  type="button"
+                  className="ad-mini is-primary"
+                  disabled={busyId === a.id || !write.ok}
+                  onClick={() => saveDays(a)}
+                >
+                  Save days
+                </button>
+                <button type="button" className="ad-mini" onClick={() => setDaysId(null)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </li>
+    );
+  }
 
   return (
     <section className="ad-areas">
@@ -218,156 +380,7 @@ export default function Areas({ settings, onExpired, onAreasChanged, onShowOther
         </div>
       )}
 
-      <ul className="ad-arealist">
-        {areas.map((a) => {
-          const n = counts[a.id] ?? 0;
-          const editing = editId === a.id;
-          return (
-            <li key={a.id} className={`ad-area${a.is_active ? "" : " is-off"}`}>
-              {editing ? (
-                <div className="ad-area-edit">
-                  <input
-                    aria-label={`Rename ${a.name}`}
-                    value={editName}
-                    autoFocus
-                    onChange={(e) => setEditName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") saveName(a.id);
-                      if (e.key === "Escape") setEditId(null);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="ad-mini is-primary"
-                    disabled={busyId === a.id || !editName.trim()}
-                    onClick={() => saveName(a.id)}
-                  >
-                    Save
-                  </button>
-                  <button type="button" className="ad-mini" onClick={() => setEditId(null)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="ad-area-main">
-                    <span className="ad-area-name">{a.name}</span>
-                    <span className="ad-area-meta">
-                      {n} customer{n === 1 ? "" : "s"}
-                      {!a.is_active && " · hidden from new orders"}
-                    </span>
-                    <span className="ad-area-meta">
-                      {hasOwnDays(a) ? (
-                        <>
-                          <span className="ad-owndays">Own days</span> {dayList(a.delivery_days)}
-                        </>
-                      ) : (
-                        `Global days · ${dayList(globalDays)}`
-                      )}
-                    </span>
-                    {saved?.id === a.id && (
-                      <span className="ad-notice" role="status">
-                        {saved.text}
-                      </span>
-                    )}
-                  </div>
-                  <div className="ad-area-actions">
-                    <button
-                      type="button"
-                      className="ad-mini"
-                      aria-expanded={daysId === a.id}
-                      onClick={() => (daysId === a.id ? setDaysId(null) : openDays(a))}
-                    >
-                      Days
-                    </button>
-                    <button
-                      type="button"
-                      className="ad-mini"
-                      onClick={() => {
-                        setEditName(a.name);
-                        setEditId(a.id);
-                      }}
-                    >
-                      Rename
-                    </button>
-                    <button
-                      type="button"
-                      className="ad-mini"
-                      aria-pressed={a.is_active}
-                      disabled={busyId === a.id}
-                      onClick={() => toggleActive(a)}
-                    >
-                      {a.is_active ? "Turn off" : "Turn on"}
-                    </button>
-                  </div>
-                </>
-              )}
-              {daysId === a.id && (() => {
-                const write = areaDaysWrite(daysMode, daysPick);
-                const after = daysMode === "global" ? globalDays : normaliseDays(daysPick);
-                const note = removalNote(a.name, removedDays(effectiveDays(a, globalDays), after));
-                return (
-                  <div className="ad-days-edit" role="group" aria-label={`Delivery days for ${a.name}`}>
-                    <label className="ad-mo-tick">
-                      <input
-                        type="radio"
-                        name={`days-${a.id}`}
-                        checked={daysMode === "global"}
-                        onChange={() => setDaysMode("global")}
-                      />
-                      <span>Use the global days ({dayList(globalDays)})</span>
-                    </label>
-                    <label className="ad-mo-tick">
-                      <input
-                        type="radio"
-                        name={`days-${a.id}`}
-                        checked={daysMode === "own"}
-                        onChange={() => setDaysMode("own")}
-                      />
-                      <span>Its own days</span>
-                    </label>
-                    {daysMode === "own" && (
-                      <div className="ad-days ad-days-pick">
-                        {DAY_SHORT.map((label, d) => (
-                          <button
-                            key={d}
-                            type="button"
-                            className="ad-day"
-                            aria-pressed={daysPick.includes(d)}
-                            onClick={() => toggleDay(d)}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {!write.ok && <p className="ad-fieldnote">{write.error}</p>}
-                    {note && (
-                      <p className="ad-days-warn" role="note">
-                        {note}
-                      </p>
-                    )}
-                    {daysError && <div className="ad-err" role="alert">{daysError}</div>}
-                    <div className="ad-area-actions">
-                      <button
-                        type="button"
-                        className="ad-mini is-primary"
-                        disabled={busyId === a.id || !write.ok}
-                        onClick={() => saveDays(a)}
-                      >
-                        Save days
-                      </button>
-                      <button type="button" className="ad-mini" onClick={() => setDaysId(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-            </li>
-          );
-        })}
-      </ul>
+      <ul className="ad-arealist">{apartments.map(areaRow)}</ul>
 
       <div className="ad-area-add">
         <input
@@ -400,6 +413,17 @@ export default function Areas({ settings, onExpired, onAreasChanged, onShowOther
             onAreasChanged?.();
           }}
         />
+      )}
+
+      {housePlaces.length > 0 && (
+        <>
+          <h2 className="ad-h" style={{ marginTop: 28 }}>Individual houses</h2>
+          <p className="ad-fieldnote" style={{ marginBottom: 14 }}>
+            Not apartments. These stay because houses are saved here, and a
+            customer whose apartment isn&apos;t listed starts here too.
+          </p>
+          <ul className="ad-arealist">{housePlaces.map(areaRow)}</ul>
+        </>
       )}
     </section>
   );
