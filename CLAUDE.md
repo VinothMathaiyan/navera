@@ -2049,3 +2049,21 @@ App side lives in navera-app (`test-checkout.js`, README "Paying at checkout").
   Closed or failed, the order stays placed.
 - Customer wording is "Pay after delivery" (app, Terms, `/my/<token>`). Admin
   wording, WhatsApp templates and stored values still say pay on delivery / `cod`.
+
+## Regular customers on Plan — 2027-01-01 (branch `feat/regulars-list`)
+
+Founder request: stop filling one form per person for weekly regulars.
+
+- **Plan → + Regular customers** (`app/admin/Regulars.js`, rules in
+  `regulars-rules.js`, pinned by `tests/regulars.test.mjs`): pick the day, tick
+  who confirmed on WhatsApp, Save once. Packs are filled in from each person's
+  last sale. **Nobody is ticked by default**, so nothing is made unasked.
+- A regular has two or more sales, as in Due to reorder. Those quiet for over
+  30 days are folded behind a link. Blocked and deleted customers are left out.
+- Someone with any live order that day reads "Already added" and can't be
+  ticked; a real second order goes through + Add WhatsApp order. The day is read
+  again on Save, and a clash writes nothing.
+- **The save is all or nothing**: one insert for orders, one for items, with
+  ids made in the browser so a failed save can be removed by id.
+- **+ Add WhatsApp order also fills in the last packs** once the customer is
+  recognised. They are cleared if the number changes.

@@ -256,6 +256,7 @@ export default function Plan({
   allOrders,
   entryOpen,
   onAdd,
+  onRegulars,
   entry,
   onEdit,
   onChanged,
@@ -378,9 +379,14 @@ export default function Plan({
       {entryOpen ? (
         entry
       ) : (
-        <button type="button" className="ad-add ad-pl-add" onClick={onAdd}>
-          + Add WhatsApp order
-        </button>
+        <>
+          <button type="button" className="ad-add ad-pl-add" onClick={onRegulars}>
+            + Regular customers
+          </button>
+          <button type="button" className="ad-add ad-pl-add" onClick={onAdd}>
+            + Add WhatsApp order
+          </button>
+        </>
       )}
 
       {error && <div className="ad-err">{error}</div>}

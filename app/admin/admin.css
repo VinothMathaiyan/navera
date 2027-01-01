@@ -3070,3 +3070,36 @@
 .ad-dl-state.is-check { color: var(--danger); font-weight: 600; }
 .ad-pay-set .ad-note { margin: 2px 0 10px; }
 .ad-pay-set ul.ad-err { padding-left: 28px; }
+
+/* Regular customers (Plan, 2027-01-01) */
+.ad-pl-add + .ad-pl-add { margin-top: 8px; }
+.ad-rg-lede { margin: 0 0 4px; }
+.ad-rg-find { margin-top: 12px; }
+.ad-rg-list { list-style: none; margin: 0; padding: 0; }
+.ad-rg-row { border-bottom: 1px solid var(--line); padding: 2px 8px; }
+.ad-rg-row.is-on { background: var(--sage); }
+.ad-rg-line { display: flex; align-items: center; gap: 10px; }
+.ad-rg-line .ad-editlink { flex: 0 0 auto; align-self: center; }
+.ad-rg-pick { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 54px; cursor: pointer; }
+.ad-rg-pick input { width: 24px; height: 24px; flex: 0 0 auto; accent-color: var(--green); }
+.ad-rg-who { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.ad-rg-who strong { font-size: 15px; color: var(--ink); }
+.ad-rg-who span { font-size: 13px; color: var(--muted); }
+.ad-rg-who .ad-rg-warn { color: var(--mustard-dk); font-weight: 600; }
+.ad-rg-row.is-already .ad-rg-pick { cursor: default; }
+/* Always in reach under a long list. Fixed, not sticky: body is overflow-x
+   hidden (globals.css), which stops sticky from following the page. The right
+   gap clears the Scan button. */
+.ad-rg-save {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 18;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  padding-block: 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(var(--ad-pad), (100% - 720px) / 2 + var(--ad-pad));
+  padding-right: 94px;
+}
+.ad-rg-save .cta { margin-top: 0; max-width: 640px; }
+.ad-rg-save .ad-err { margin: 0 0 10px; max-width: 640px; }
+.ad-lastpacks { margin: 0 0 6px; }
