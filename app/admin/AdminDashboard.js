@@ -46,6 +46,8 @@ import PaySettings from "./PaySettings";
 import PayScanButton from "./PayScan";
 import { RemindDialog, RemindersPanel } from "./Reminders";
 import Plan from "./Plan";
+import Regulars from "./Regulars";
+import { hasPacks, packsFrom } from "./regulars-rules";
 import Pnl from "./Pnl";
 import Customers from "./Customers";
 import More from "./More";
@@ -220,6 +222,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [entryOpen, setEntryOpen] = useState(false);
+  const [regularsOpen, setRegularsOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
   const [view, setView] = useState("plan");
   // Inside the All Orders tab: the order list, or the customers built from it.
@@ -722,10 +725,27 @@ export default function AdminDashboard() {
             onDate={setDate}
             dayOrders={shownDay}
             allOrders={shownAll}
-            entryOpen={entryOpen}
+            entryOpen={entryOpen || regularsOpen}
             onAdd={() => setEntryOpen(true)}
+            onRegulars={() => setRegularsOpen(true)}
             entry={
-              entryOpen && (
+              regularsOpen ? (
+                <Regulars
+                  settings={settings}
+                  products={products}
+                  dates={dates}
+                  defaultDate={date}
+                  today={today}
+                  dayLabel={shortDate}
+                  DateField={DateField}
+                  onClose={() => setRegularsOpen(false)}
+                  onSaved={async (savedDate) => {
+                    if (savedDate !== date) setDate(savedDate);
+                    await reloadAll();
+                  }}
+                  onExpired={dropToLogin}
+                />
+              ) : entryOpen && (
                 <ManualEntry
                   settings={settings}
                   products={products}
@@ -1250,6 +1270,17 @@ function ManualEntry({
 
   const [qty, setQty] = useState({});
   const [date, setDate] = useState(defaultDate);
+  // Last time's packs, filled in when the customer is recognised (2027-01-01).
+  // Never over packs already tapped in, and cleared when the number changes so
+  // one customer's packs cannot be saved under another.
+  const [lastDate, setLastDate] = useState(null);
+  const packsTouched = useRef(false);
+  const productsRef = useRef(products);
+  productsRef.current = products;
+  const stepQty = (id, by) => {
+    packsTouched.current = true;
+    setQty((q) => ({ ...q, [id]: Math.min(50, Math.max(0, (q[id] ?? 0) + by)) }));
+  };
 
   // Whether this customer pays subscriber prices. Seeded from the customer's
   // saved flag when the number is recognised, and written back with the order
@@ -1276,6 +1307,9 @@ function ManualEntry({
   // The speed of this screen lives here: the moment the tenth digit lands we
   // already know whether the other four fields are needed.
   useEffect(() => {
+    setQty({});
+    setLastDate(null);
+    packsTouched.current = false;
     // A mobile number in India starts 6–9, the same rule place_order uses.
     // "0000000000" used to sail through to the new-customer form.
     if (phone.length !== 10 || !/^[6-9]/.test(phone)) {
@@ -1300,6 +1334,18 @@ function ManualEntry({
           setAreaId(customer.delivery_area_id ?? "");
           setFlat(customer.flat ?? "");
           setIsSubscriber(Boolean(customer.is_subscriber));
+
+          // A convenience only: if it can't be read, packs are tapped in as before.
+          const last = await db(
+            "orders?select=delivery_date,items:order_items(product_id,quantity)" +
+              `&customer_id=eq.${customer.id}&order_type=eq.sale&status=neq.cancelled` +
+              "&order=delivery_date.desc,created_at.desc&limit=1"
+          ).catch(() => null);
+          if (cancelled || packsTouched.current || !last?.[0]) return;
+          const packs = packsFrom(last[0].items, productsRef.current);
+          if (!hasPacks(packs)) return;
+          setQty(packs);
+          setLastDate(last[0].delivery_date);
         }
       } catch (e) {
         if (cancelled) return;
@@ -1915,6 +1961,12 @@ function ManualEntry({
             </>
           )}
 
+          {!isSampleEntry && lastDate && (
+            <p className="ad-note ad-lastpacks">
+              Filled in from their last order, {shortDate(lastDate)}. Change if needed.
+            </p>
+          )}
+
           {!isSampleEntry &&
             products.map((p) => (
               <div className="qty" key={p.id}>
@@ -1925,9 +1977,7 @@ function ManualEntry({
                   <button
                     type="button"
                     aria-label={`One less ${p.weight_grams}g pack`}
-                    onClick={() =>
-                      setQty((q) => ({ ...q, [p.id]: Math.max(0, (q[p.id] ?? 0) - 1) }))
-                    }
+                    onClick={() => stepQty(p.id, -1)}
                   >
                     −
                   </button>
@@ -1935,9 +1985,7 @@ function ManualEntry({
                   <button
                     type="button"
                     aria-label={`One more ${p.weight_grams}g pack`}
-                    onClick={() =>
-                      setQty((q) => ({ ...q, [p.id]: Math.min(50, (q[p.id] ?? 0) + 1) }))
-                    }
+                    onClick={() => stepQty(p.id, 1)}
                   >
                     +
                   </button>
