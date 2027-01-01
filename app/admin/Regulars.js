@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { db, dbAll, SessionExpired } from "../../lib/admin";
 import { packSize } from "./products-rules";
+import { homeOf, PLACE_COLUMNS } from "./place";
 import {
   buildRegulars,
   groupRegulars,
@@ -20,7 +21,7 @@ import {
 } from "./regulars-rules";
 
 const SELECT =
-  "id,name,phone,flat,is_subscriber,area:delivery_areas(name)," +
+  `id,name,phone,flat,is_subscriber,${PLACE_COLUMNS},area:delivery_areas(name),` +
   "orders(delivery_date,created_at,status,order_type,items:order_items(product_id,quantity))";
 
 const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN");
@@ -206,7 +207,7 @@ export default function Regulars({
                         </span>
                         {r.sameName && (
                           <span className="ad-rg-warn">
-                            Another {r.sameName.name} ({r.sameName.flat || r.sameName.phone}) is already added
+                            Another {r.sameName.name} ({homeOf(r.sameName) || r.sameName.phone}) is already added
                           </span>
                         )}
                       </span>

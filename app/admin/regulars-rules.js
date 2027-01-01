@@ -8,6 +8,7 @@
 
 import { unitPrice } from "./pricing";
 import { nameKey } from "./duplicates";
+import { homeOf, placeOf } from "./place";
 import { blockOf, byCommunity, OTHER_AREA, OTHER_BLOCK } from "./deliver-round";
 
 export const QUIET_DAYS = 30;
@@ -74,8 +75,8 @@ export function buildRegulars(customers, { products, date, today }) {
       id: c.id,
       name: c.name ?? "",
       phone: c.phone ?? "",
-      flat: c.flat ?? "",
-      community: c.area?.name ?? "",
+      flat: homeOf(c),
+      community: placeOf(c),
       isSubscriber: Boolean(c.is_subscriber),
       lastDate: last.delivery_date,
       packs: packsFrom(last.items, products),

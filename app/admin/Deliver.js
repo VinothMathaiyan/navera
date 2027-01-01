@@ -763,7 +763,7 @@ export default function Deliver({ orders, settings, today, onRefresh, onExpired,
               )}
               {c.blocks.map((b) => (
                 <div key={b.block} className="ad-dl-block">
-                  {!c.isOther && (
+                  {!c.noBlocks && (
                     <div className="ad-dl-block-h">
                       {b.block === "Other" ? "Other" : `Block ${b.block}`} · {b.orders.length}
                     </div>

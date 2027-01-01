@@ -6,6 +6,7 @@
 // WhatsApp here is a plain wa.me anchor: it opens the chat with the message
 // filled in and someone still presses Send. Nothing is written by opening it.
 
+import { homeOf, placeOf } from "./place";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db } from "../../lib/admin";
 import { packText } from "./deliver-round";
@@ -165,8 +166,8 @@ function ReminderItem({ r, now, tz, dayLabel, busy, onSnooze, onDone }) {
         <span className="ad-rm-when">{isDue ? "Due " : ""}{dueText(r.due_at, now, tz)}</span>
       </div>
       <div className="ad-rm-who">
-        <strong>{c.flat || "—"}</strong> · {c.name ?? "—"}
-        {c.area?.name ? ` · ${c.area.name}` : ""}
+        <strong>{homeOf(c) || "—"}</strong> · {c.name ?? "—"}
+        {placeOf(c) ? ` · ${placeOf(c)}` : ""}
       </div>
       <div className="ad-rm-meta">
         {o.reference} · {packText(o.items) || "no packs"}

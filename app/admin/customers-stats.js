@@ -3,7 +3,7 @@
 //
 // Pulled out of the component for the same reason forecast.js is — the numbers
 // that say who has converted and who has gone quiet should be checkable
-// without rendering anything. Pure functions, no imports, no clock: "today" is
+// without rendering anything. Pure functions, no clock: "today" is
 // always passed in, resolved through settings.timezone by the caller.
 //
 // RULES THIS MODULE HOLDS (each was a decision, not a default):
@@ -26,6 +26,8 @@
 //    a sale. Payment is tracked on the All Orders tab, not here.
 //  * Pack sizes are whatever the data contains. Nothing here lists 100 / 200 /
 //    500, so a new pack appears as a new column group with no code change.
+
+import { houseAddress, housePlace, inPlace, isHouse } from "./place";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -86,6 +88,9 @@ export function buildCustomerModel(orders, { areaNames = {}, today } = {}) {
       customerName: o.customer?.name ?? null,
       customerArea: o.customer?.area?.name ?? null,
       orderArea: o.delivery_area_id ? areaNames[o.delivery_area_id] ?? null : null,
+      // An individual house is where the customer lives now, whatever the order says.
+      house: isHouse(o.customer) ? housePlace(o.customer) : null,
+      houseAddress: houseAddress(o.customer),
       orderName: o.delivery_name ?? null,
       type: o.order_type === "sample" ? "sample" : "sale",
       status: o.status,
@@ -152,7 +157,7 @@ export function buildCustomerModel(orders, { areaNames = {}, today } = {}) {
     // Community the customer actually received at: the latest order's own
     // community if it carries one, else the saved customer record's.
     const latest = dated[dated.length - 1];
-    const communityOf = (o) => o.orderArea ?? p.customerArea;
+    const communityOf = (o) => o.house ?? o.orderArea ?? p.customerArea;
     const communities = new Set(mine.map(communityOf).filter(Boolean));
     const community = (latest && communityOf(latest)) || p.customerArea || "(none)";
 
@@ -164,7 +169,7 @@ export function buildCustomerModel(orders, { areaNames = {}, today } = {}) {
       .filter((o) => o.status === "delivered" && o.type === "sale" && o.pay === "pending")
       .reduce((t, o) => t + o.total, 0);
     const withAddress = dated.filter((o) => o.address);
-    const address = withAddress.length ? withAddress[withAddress.length - 1].address : null;
+    const address = p.orders[0].house ? p.orders[0].houseAddress || null : withAddress.length ? withAddress[withAddress.length - 1].address : null;
 
     const flags = [];
     if (p.names.size > 1) {
@@ -238,7 +243,7 @@ export const DEFAULT_FILTERS = { community: "all", size: "all", type: "all", buc
 // customer who bought 100g, not one who sampled 100g and bought something
 // else. So they are resolved together against the per-size counts.
 export function matchesFilters(r, f) {
-  if (f.community !== "all" && r.community !== f.community) return false;
+  if (f.community !== "all" && !inPlace(r.community, f.community)) return false;
   if (f.bucket !== "all" && r.bucket !== f.bucket) return false;
   const sz = f.size === "all" ? null : Number(f.size);
   const packs = (t) => (sz === null ? (t === "sample" ? r.packsSample : r.packsSale) : r.bySize[sz]?.[t] ?? 0);

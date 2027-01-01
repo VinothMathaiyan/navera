@@ -15,11 +15,13 @@
 
 import { isCancelled, isPaid, isPending, isSale } from "./payments";
 import { isWalletHeld, isWalletPaid, paymentSentence } from "./order-rules";
+import { houseAddress, isHouse, isHousePlace, placeOf } from "./place";
 
 export const isDelivered = (o) => o.status === "delivered";
 export const isToDeliver = (o) => !isCancelled(o) && !isDelivered(o);
 
-export const areaOf = (o) => o.customer?.area?.name ?? "";
+// The apartment, or "Houses · Nungambakkam" for an individual house.
+export const areaOf = (o) => placeOf(o.customer);
 
 // "Other" addresses (2026-12-16). A customer outside the listed apartments
 // picks the "Other" community and types an address; the database copies it to
@@ -27,13 +29,17 @@ export const areaOf = (o) => o.customer?.area?.name ?? "";
 // that address is shown too when it has a value. An order counts as "Other"
 // when its community is called Other or it carries an address of its own.
 export const OTHER_AREA = "Other";
-export const addressOf = (o) => String(o?.delivery_address ?? "").trim();
+// An individual house (2027-01-01) is never "Other": it shows the address saved
+// on the customer, so a correction reaches the round at once.
+export const addressOf = (o) => houseAddress(o?.customer) || String(o?.delivery_address ?? "").trim();
 export const isOtherOrder = (o) =>
-  areaOf(o).trim().toLowerCase() === OTHER_AREA.toLowerCase() || addressOf(o) !== "";
+  !isHouse(o.customer) && (areaOf(o).trim().toLowerCase() === OTHER_AREA.toLowerCase() || addressOf(o) !== "");
+// The group an order is listed under on Plan, Deliver and Start delivery.
+export const groupOf = (o) => (isOtherOrder(o) ? OTHER_AREA : areaOf(o));
 // The line under the name: the typed address, or — for an Other order with
 // none — a plain pointer to where it is.
 export const addressLine = (o) =>
-  addressOf(o) || (isOtherOrder(o) ? "Address on WhatsApp" : "");
+  addressOf(o) || (isOtherOrder(o) || isHouse(o.customer) ? "Address on WhatsApp" : "");
 
 // "B303" → "B", "h-206" → "H", "C 401" → "C". Anything that does not start
 // with a single letter followed by a number ("Villa2", "Tambaram", "Auditor")
@@ -58,7 +64,7 @@ export const owes = (o) => isSale(o) && !isCancelled(o) && isPending(o) && !isWa
 export const amountOf = (o) => Number(o.total ?? 0);
 
 function blocks(list, other = false) {
-  // Other addresses have no blocks: one list, by name.
+  // Houses and Other addresses have no blocks: one list, by name.
   if (other) {
     return list.length
       ? [{ block: OTHER_BLOCK, orders: [...list].sort((a, b) =>
@@ -81,15 +87,16 @@ function blocks(list, other = false) {
 
 // One day's round. Communities in name order, each with its still-to-deliver
 // orders grouped by block, its delivered orders (flat order, one list), and
-// the counts the header shows. Orders with no community go under "". Other
+// the counts the header shows. Houses follow the apartments, one group per area.
+// Orders with no community go under "". Other
 // addresses (isOtherOrder) are their own group, always last, flagged isOther.
-export const communityRank = (name) => (name === OTHER_AREA ? 2 : name === "" ? 1 : 0);
+export const communityRank = (name) => (name === OTHER_AREA ? 3 : name === "" ? 2 : isHousePlace(name) ? 1 : 0);
 export const byCommunity = (a, b) => communityRank(a) - communityRank(b) || a.localeCompare(b);
 export function buildRound(orders, date) {
   const day = (orders ?? []).filter((o) => o.delivery_date === date && !isCancelled(o));
   const map = new Map();
   for (const o of day) {
-    const a = isOtherOrder(o) ? OTHER_AREA : areaOf(o);
+    const a = groupOf(o);
     if (!map.has(a)) map.set(a, []);
     map.get(a).push(o);
   }
@@ -97,16 +104,18 @@ export function buildRound(orders, date) {
     .sort((a, b) => byCommunity(a[0], b[0]))
     .map(([name, list]) => {
       const isOther = name === OTHER_AREA;
+      const noBlocks = isOther || isHousePlace(name);
       const left = list.filter(isToDeliver);
       const done = list.filter(isDelivered).sort(byFlat);
       return {
         name,
         isOther,
+        noBlocks,
         total: list.length,
         leftCount: left.length,
         doneCount: done.length,
         toCollect: list.filter(owes).reduce((s, o) => s + amountOf(o), 0),
-        blocks: blocks(left, isOther),
+        blocks: blocks(left, noBlocks),
         done,
       };
     });

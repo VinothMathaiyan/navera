@@ -31,7 +31,7 @@ import {
   areaOf,
   blockOf,
   byCommunity,
-  isOtherOrder,
+  groupOf,
   packText,
 } from "./deliver-round";
 import {
@@ -87,7 +87,7 @@ function payText(o) {
 function groupDay(list) {
   const byArea = new Map();
   for (const o of list) {
-    const a = isOtherOrder(o) ? OTHER_AREA : areaOf(o);
+    const a = groupOf(o);
     if (!byArea.has(a)) byArea.set(a, []);
     byArea.get(a).push(o);
   }
@@ -366,7 +366,7 @@ export default function Plan({
       .filter((o) => o.delivery_date >= from)
       .filter((o) => {
         const c = o.customer ?? {};
-        return [c.name, c.phone, c.flat, o.reference].some((v) => (v ?? "").toLowerCase().includes(q));
+        return [c.name, c.phone, c.flat, o.reference, areaOf(o), addressLine(o)].some((v) => (v ?? "").toLowerCase().includes(q));
       })
       .sort((a, b) => b.delivery_date.localeCompare(a.delivery_date))
       .slice(0, 30);

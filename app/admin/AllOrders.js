@@ -47,7 +47,8 @@ import {
   refundOnCancel,
   SOURCE_BADGE,
 } from "./order-rules";
-import { addressOf, isOtherOrder } from "./deliver-round";
+import { ALL_APARTMENTS, ALL_HOUSES, inPlace, placeOf } from "./place";
+import { addressLine as addressText, areaOf } from "./deliver-round";
 import { DATE_PRESETS, countPacks, presetRange } from "./date-presets";
 import { BULK_ACTIONS, idChunks, idFilter, planBulk, undoWrites } from "./bulk";
 import {
@@ -110,7 +111,7 @@ function packSummary(items) {
 }
 
 function community(customer) {
-  const area = customer?.area?.name;
+  const area = placeOf(customer);
   const flat = customer?.flat;
   if (area && flat) return `${area}, ${flat}`;
   return area || flat || "—";
@@ -118,12 +119,12 @@ function community(customer) {
 
 // The typed address of an "Other" order (2026-12-16), shown under the
 // community wherever a flat is shown. An Other order with none says so.
-const addressText = (o) => addressOf(o) || (isOtherOrder(o) ? "Address on WhatsApp" : "");
+// (addressText is addressLine in ./deliver-round.js.)
 
 // The community an order sits under: the same value the Community column
 // prints, so the filter and the table can never disagree about who is in it.
 // Empty string when an order has none, which the filter simply never matches.
-const areaOf = (o) => o.customer?.area?.name ?? "";
+// (areaOf, from ./deliver-round.js; an individual house reads "Houses · area".)
 
 // The payment picker. Built from the same predicates computeMoney uses, so
 // "Pending (n)" and the Money panel's "n orders unpaid" are the same orders:
@@ -460,15 +461,22 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
       if (n && !tally.has(n)) tally.set(n, 0);
     }
     let total = 0;
+    let houses = 0;
+    let apartments = 0;
     for (const o of dateFiltered) {
       if (!matchesStatus(o, hiddenStatuses)) continue;
       if (!matchesPayment(o, paymentFilter)) continue;
       total += 1;
       const n = areaOf(o);
+      if (inPlace(n, ALL_HOUSES)) houses += 1;
+      if (inPlace(n, ALL_APARTMENTS)) apartments += 1;
       if (n) tally.set(n, tally.get(n) + 1);
     }
     return {
       total,
+      houses,
+      apartments,
+      hasHouses: [...tally.keys()].some((n) => inPlace(n, ALL_HOUSES)),
       options: [...tally.entries()].sort((a, b) => a[0].localeCompare(b[0])),
     };
   }, [list, dateFiltered, hiddenStatuses, paymentFilter]);
@@ -476,11 +484,11 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
   // If the chosen community has no orders left at all (the last one deleted,
   // say), fall back to everyone rather than showing an empty table under a
   // picker that no longer has that name in it.
-  const activeArea = areaFacets.options.some(([n]) => n === areaFilter) ? areaFilter : "";
+  const activeArea = areaFacets.options.some(([n]) => areaFilter && inPlace(n, areaFilter)) ? areaFilter : "";
 
   // Date range, then community.
   const areaScoped = useMemo(
-    () => (activeArea ? dateFiltered.filter((o) => areaOf(o) === activeArea) : dateFiltered),
+    () => (activeArea ? dateFiltered.filter((o) => inPlace(areaOf(o), activeArea)) : dateFiltered),
     [dateFiltered, activeArea]
   );
 
@@ -920,6 +928,12 @@ export default function AllOrders({ orders, settings, loading, onRefresh, onExpi
             onChange={(e) => setAreaFilter(e.target.value)}
           >
             <option value="">All communities ({areaFacets.total})</option>
+            {areaFacets.hasHouses && (
+              <>
+                <option value={ALL_APARTMENTS}>All apartments ({areaFacets.apartments})</option>
+                <option value={ALL_HOUSES}>All individual houses ({areaFacets.houses})</option>
+              </>
+            )}
             {areaFacets.options.map(([name, n]) => (
               <option key={name} value={name}>
                 {name} ({n})

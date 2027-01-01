@@ -40,8 +40,8 @@ export function OtherList({ rows, error, loading, onOpen, onReload }) {
         </button>
       </div>
       <p className="ad-note">
-        Customers whose apartment was not listed, with what they typed. Tap a name to move them to
-        a real apartment.
+        Customers not sorted yet, with what was typed. Tap a name to save them as an individual house
+        or move them to an apartment.
       </p>
       {error && <div className="ad-err" role="alert">{error}</div>}
       {rows && rows.length === 0 && <p className="ad-pl-quiet">Nobody is on Other.</p>}

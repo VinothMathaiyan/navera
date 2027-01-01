@@ -2077,3 +2077,26 @@ Founder request: stop filling one form per person for weekly regulars.
   SQL: navera-app `db/notify-preparing.sql`. **On DEV; not on live until jn
   approves.**
 - The bell's count is re-read every 30 seconds while the page is in view.
+
+## Individual houses — 2027-01-01 (branch `feat/individual-houses`)
+
+Founder request: some customers live in houses, not apartments, and were mixed
+into "Other" with the address squeezed into the flat box.
+
+- **A house is a customer on "Other" with `customers.home_type = 'house'`**:
+  area in `other_area_name`, the rest of the address in `address_line`, no flat.
+  Not a new community, so delivery days and the customer app are unchanged.
+- **SQL: `db/individual-houses.sql`. It must be run on a database BEFORE this
+  code reaches it**: the admin's order reads ask for `home_type`, and every list
+  fails without the column. A trigger clears the mark when the customer moves to
+  a listed apartment or is deleted.
+- All naming and grouping goes through `app/admin/place.js` (`placeOf`,
+  `inPlace`, `whereText`), pinned by `tests/place.test.mjs`. Plan, Deliver, Start
+  delivery and Regular customers list houses by area ("Houses · Nungambakkam")
+  after the apartments; people not sorted yet stay under Other, last.
+- + Add WhatsApp order has Apartment / Individual house. Customers › Other › tap
+  a name has "Save as individual house"; Customers › Individual houses lists them.
+  The Community pickers have "All apartments" and "All individual houses"; Other
+  is in neither.
+- A house's address is read from the customer, not the order's copy, so a
+  correction shows on every order at once.

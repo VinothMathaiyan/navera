@@ -13,6 +13,9 @@ import {
 } from "./payments";
 import { unitPrice, hasSubscriberPrice } from "./pricing";
 import { findAlreadyAdded } from "./duplicates";
+import { HomeSwitch, HouseFields } from "./House";
+import { isOtherName } from "./other-area-rules";
+import { apartmentFields, homeOf, houseFields, PLACE_COLUMNS, placeOf, whereText } from "./place";
 import { allDeliveryDays } from "./area-days";
 import { packSize } from "./products-rules";
 import {
@@ -141,7 +144,7 @@ export const SOURCE_LABEL = {
 // The community an order card shows under the customer's name — the same value
 // the filter matches on, so the picker and the cards can never disagree about
 // who is in a community. Empty string when a customer has none.
-const areaOf = (o) => o.customer?.area?.name ?? "";
+const areaOf = (o) => placeOf(o.customer);
 
 // Money still to collect on a live order. Samples are 'not_applicable' and
 // cancelled orders are not owed, so neither counts.
@@ -166,7 +169,7 @@ const ORDER_SELECT =
   // What the customer chose to pay with (app and weekly orders), whether the
   // wallet was short, and the typed address of an "Other" order.
   "payment_choice,wallet_short,delivery_address," +
-  "customer:customers(id,name,phone,flat,is_subscriber,deleted_at,area:delivery_areas(name))," +
+  `customer:customers(id,name,phone,flat,is_subscriber,deleted_at,${PLACE_COLUMNS},area:delivery_areas(name)),` +
   // product_id travels with each item now, purely so EditOrder can match a
   // line back to a row in `products` (or to the sample pack) without
   // guessing from weight_grams, which two products could someday share.
@@ -190,7 +193,7 @@ const ALL_ORDERS_SELECT =
   "customer_id,payment_choice,wallet_short,delivery_address," +
   // When the round left (Deliver → Start delivery, 2026-12-18).
   "dispatched_at," +
-  "customer:customers(id,name,phone,flat,deleted_at,area:delivery_areas(name))," +
+  `customer:customers(id,name,phone,flat,deleted_at,${PLACE_COLUMNS},area:delivery_areas(name)),` +
   // product kind keeps ghee out of the P&L batch line (2026-12-19).
   "items:order_items(quantity,weight_grams,unit_price,product:products(kind))";
 
@@ -204,7 +207,7 @@ const SAMPLE_WEIGHT_GRAMS = 100;
 // What the "Already added" pop-up shows about the order already on file.
 const DUPLICATE_SELECT =
   "id,reference,status,order_type,payment_status,total,reward_discount,created_at,delivery_name," +
-  "customer:customers(name,phone,flat)," +
+  `customer:customers(name,phone,flat,${PLACE_COLUMNS}),` +
   "items:order_items(quantity,weight_grams)";
 
 export default function AdminDashboard() {
@@ -1265,6 +1268,12 @@ function ManualEntry({
   const [name, setName] = useState("");
   const [areaId, setAreaId] = useState("");
   const [flat, setFlat] = useState("");
+  // Individual house (2027-01-01): an area and a full address, no flat.
+  const [home, setHome] = useState("apartment");
+  const [houseArea, setHouseArea] = useState("");
+  const [address, setAddress] = useState("");
+  const otherArea = areas.find((a) => isOtherName(a.name));
+  const onOther = Boolean(otherArea) && areaId === otherArea.id;
   const [notes, setNotes] = useState("");
   const [addressNote, setAddressNote] = useState("");
 
@@ -1323,7 +1332,7 @@ function ManualEntry({
     (async () => {
       try {
         const rows = await db(
-          `customers?select=id,name,phone,flat,delivery_area_id,is_subscriber&phone=eq.${phone}&limit=1`
+          `customers?select=id,name,phone,flat,delivery_area_id,is_subscriber,${PLACE_COLUMNS}&phone=eq.${phone}&limit=1`
         );
         if (cancelled) return;
 
@@ -1333,6 +1342,9 @@ function ManualEntry({
           setName(customer.name ?? "");
           setAreaId(customer.delivery_area_id ?? "");
           setFlat(customer.flat ?? "");
+          setHome(customer.home_type === "house" ? "house" : "apartment");
+          setHouseArea(customer.home_type === "house" ? customer.other_area_name ?? "" : "");
+          setAddress(customer.home_type === "house" ? customer.address_line ?? "" : "");
           setIsSubscriber(Boolean(customer.is_subscriber));
 
           // A convenience only: if it can't be read, packs are tapped in as before.
@@ -1373,7 +1385,7 @@ function ManualEntry({
     const timer = setTimeout(async () => {
       try {
         const rows = await db(
-          "customers?select=id,name,phone,flat,delivery_area_id,area:delivery_areas(name)" +
+          `customers?select=id,name,phone,flat,delivery_area_id,${PLACE_COLUMNS},area:delivery_areas(name)` +
             `&name=ilike.${encodeURIComponent(`*${q}*`)}&order=name&limit=20`
         );
         setNameResults({ state: rows?.length ? "found" : "empty", rows: rows ?? [] });
@@ -1402,7 +1414,7 @@ function ManualEntry({
     (async () => {
       try {
         const rows = await db(
-          `customers?select=id,name,phone,flat,delivery_area_id&delivery_area_id=eq.${apartmentAreaId}&order=flat&limit=200`
+          `customers?select=id,name,phone,flat,delivery_area_id,${PLACE_COLUMNS}&delivery_area_id=eq.${apartmentAreaId}&order=flat&limit=200`
         );
         if (cancelled) return;
         setApartmentResults({ state: rows?.length ? "found" : "empty", rows: rows ?? [] });
@@ -1422,7 +1434,7 @@ function ManualEntry({
     const q = apartmentFilter.trim().toLowerCase();
     if (!q) return apartmentResults.rows;
     return apartmentResults.rows.filter(
-      (c) => c.name.toLowerCase().includes(q) || (c.flat ?? "").toLowerCase().includes(q)
+      (c) => c.name.toLowerCase().includes(q) || [c.flat, c.other_area_name, c.address_line].some((v) => (v ?? "").toLowerCase().includes(q))
     );
   }, [apartmentResults.rows, apartmentFilter]);
 
@@ -1474,8 +1486,7 @@ function ManualEntry({
     /^[6-9]\d{9}$/.test(phone) &&
     (known || lookup.state === "new") &&
     name.trim() &&
-    areaId &&
-    flat.trim() &&
+    (home === "house" ? otherArea && houseArea.trim() : areaId && flat.trim()) &&
     lines.length > 0 &&
     date &&
     (orderType === "sale" || Boolean(sampleProduct));
@@ -1525,9 +1536,10 @@ function ManualEntry({
       let customerId = lookup.customer?.id ?? null;
       const details = {
         name: name.trim(),
-        delivery_area_id: areaId,
-        flat: flat.trim(),
         is_subscriber: isSubscriber,
+        ...(home === "house"
+          ? houseFields({ otherAreaId: otherArea.id, area: houseArea, address })
+          : apartmentFields({ areaId, flat, onOther })),
       };
 
       if (customerId) {
@@ -1616,6 +1628,9 @@ function ManualEntry({
     setName("");
     setAreaId("");
     setFlat("");
+    setHome("apartment");
+    setHouseArea("");
+    setAddress("");
     setNotes("");
     setAddressNote("");
     setQty({});
@@ -1758,7 +1773,13 @@ function ManualEntry({
             <div className="ad-known">
               <strong>{lookup.customer.name}</strong>
               <span>
-                {areas.find((a) => a.id === areaId)?.name ?? "—"} · {flat || "—"}
+                {whereText({
+                  flat,
+                  area: areas.find((a) => a.id === areaId),
+                  home_type: home === "house" ? "house" : null,
+                  other_area_name: houseArea,
+                  address_line: address,
+                })}
               </span>
               <button type="button" className="ad-editlink" onClick={() => setLookup({ ...lookup, state: "new" })}>
                 Change details
@@ -1774,27 +1795,35 @@ function ManualEntry({
                 <input id="mn" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
 
-              <div className="field">
-                <label htmlFor="ma">Community</label>
-                <select id="ma" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-                  <option value="">Choose community</option>
-                  {areas.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <HomeSwitch value={home} onChange={setHome} disabled={!otherArea} />
 
-              <div className="field">
-                <label htmlFor="mf">Flat / block</label>
-                <input
-                  id="mf"
-                  value={flat}
-                  placeholder="e.g. B-302"
-                  onChange={(e) => setFlat(e.target.value)}
-                />
-              </div>
+              {home === "house" ? (
+                <HouseFields area={houseArea} address={address} onArea={setHouseArea} onAddress={setAddress} />
+              ) : (
+                <>
+                  <div className="field">
+                    <label htmlFor="ma">Community</label>
+                    <select id="ma" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                      <option value="">Choose community</option>
+                      {areas.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="mf">Flat / block</label>
+                    <input
+                      id="mf"
+                      value={flat}
+                      placeholder="e.g. B-302"
+                      onChange={(e) => setFlat(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
             </>
           )}
         </>
@@ -1829,7 +1858,7 @@ function ManualEntry({
                 <button type="button" key={c.id} className="ad-result" onClick={() => selectCustomer(c)}>
                   <strong>{c.name}</strong>
                   <span>
-                    {c.area?.name ?? "—"} · {c.flat || "—"} · {c.phone}
+                    {whereText(c)} · {c.phone}
                   </span>
                 </button>
               ))}
@@ -1858,7 +1887,7 @@ function ManualEntry({
               <option value="">Choose community</option>
               {areas.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name}
+                  {isOtherName(a.name) ? "Individual houses and Other" : a.name}
                 </option>
               ))}
             </select>
@@ -1898,7 +1927,7 @@ function ManualEntry({
                 <button type="button" key={c.id} className="ad-result" onClick={() => selectCustomer(c)}>
                   <strong>{c.name}</strong>
                   <span>
-                    {c.flat || "—"} · {c.phone}
+                    {(c.home_type === "house" ? [placeOf(c), homeOf(c)].filter(Boolean).join(" · ") : c.flat) || "—"} · {c.phone}
                   </span>
                 </button>
               ))}
@@ -2123,7 +2152,7 @@ function AlreadyAddedDialog({ found, name, date, timezone, onAdd, onCancel }) {
               {isSample(order) ? " · Sample" : ""}
             </strong>
             <span>
-              {order.customer?.name} · {order.customer?.flat || "—"} · {order.customer?.phone}
+              {order.customer?.name} · {homeOf(order.customer) || "—"} · {order.customer?.phone}
             </span>
             <span>
               {STATUS_LABEL[order.status] ?? order.status}
@@ -2447,7 +2476,7 @@ function OrderCard({ order, settings, today, onStatusChanged, onExpired, onEdit 
         <div>
           <div className="ad-order-name">{customer.name ?? "Unknown"}</div>
           <div className="ad-order-where">
-            {customer.area?.name ?? "—"} · {customer.flat ?? "—"}
+            {whereText(customer)}
           </div>
         </div>
         <div className="ad-order-meta">

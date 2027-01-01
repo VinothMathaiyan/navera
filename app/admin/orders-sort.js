@@ -10,6 +10,7 @@
 // Blank values sit at the bottom whichever way a column is turned, the same
 // rule the Customers view follows.
 
+import { homeOf, placeOf } from "./place";
 import { STATUS_FLOW } from "./production-summary";
 
 const collator = new Intl.Collator("en-IN", { numeric: true, sensitivity: "base" });
@@ -23,7 +24,7 @@ const STATUS_RANK = [...STATUS_FLOW.filter((s) => s !== "cancelled"), "cancelled
 
 const name = (o) => text(o.customer?.name);
 const phone = (o) => text(o.customer?.phone);
-const flat = (o) => text(o.customer?.flat);
+const flat = (o) => text(homeOf(o.customer));
 
 // first: the direction a first tap gives. asc / desc: how each direction is
 // described on screen. then: tie-breaks, always ascending.
@@ -52,7 +53,7 @@ export const SORT_COLUMNS = [
   {
     key: "community", label: "Community", first: "asc",
     asc: "A to Z", desc: "Z to A",
-    value: (o) => text(o.customer?.area?.name),
+    value: (o) => text(placeOf(o.customer)),
     then: [flat, name, phone],
   },
   {

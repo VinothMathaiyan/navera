@@ -33,6 +33,8 @@ import {
 } from "./customers-stats";
 import { DEFAULT_GAP, REORDER_GAPS, dueToReorder, nudgeText } from "./reorder";
 import { MoveToApartment, OtherList } from "./OtherArea";
+import { HouseList, SaveAsHouse } from "./House";
+import { ALL_APARTMENTS, ALL_HOUSES, housePlace, inPlace, isHouse } from "./place";
 import { typedText } from "./other-area-rules";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -110,7 +112,8 @@ const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
    last word: it refuses open orders, money due and a wallet balance itself,
    and its message is shown as written.
    other: the customer's admin_other_area_customers row when they are on
-   "Other" (2026-12-19); only then is "Move to apartment" shown. */
+   "Other" (2026-12-19), houses included; only then are "Save as individual
+   house" (or the house's address) and "Move to apartment" shown. */
 function CustomerDetail({ row, other, onClose, onDeleted, onMoved, onExpired }) {
   const ref = useRef(null);
   const closeRef = useRef(null);
@@ -217,6 +220,17 @@ function CustomerDetail({ row, other, onClose, onDeleted, onMoved, onExpired }) 
       {walletErr && <p className="ad-table-sub">{walletErr}</p>}
       {err && <div className="ad-err" role="alert">{err}</div>}
       {movedMsg && <div className="ad-notice" role="status">{movedMsg}</div>}
+      {other && !row.deleted && (
+        <SaveAsHouse
+          key={`${other.home_type}|${other.other_area_name}|${other.address_line}`}
+          customer={other}
+          onExpired={onExpired}
+          onSaved={async (text) => {
+            setMovedMsg(text);
+            await onMoved?.();
+          }}
+        />
+      )}
       {other && !row.deleted && (
         <MoveToApartment
           customer={{ id: other.id, name: other.name, flat: other.flat }}
@@ -463,6 +477,8 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
   useEffect(() => {
     loadOthers();
   }, [loadOthers]);
+  const houses = useMemo(() => others?.filter(isHouse) ?? null, [others]);
+  const unsorted = useMemo(() => others?.filter((c) => !isHouse(c)) ?? null, [others]);
   const otherById = useMemo(() => new Map((others ?? []).map((c) => [c.id, c])), [others]);
 
   // Community names an order was placed under. Inactive communities are
@@ -570,7 +586,8 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
   const openRow = openOther
     ? model.rows.find((r) => r.customerId === openOther.id && !r.deleted) ?? {
         key: `other:${openOther.id}`, customerId: openOther.id, name: openOther.name, phone: openOther.phone,
-        community: "Other", address: typedText(openOther) || null, orders: 0, paidOrders: 0, openOrders: [], due: 0, deleted: false,
+        community: isHouse(openOther) ? housePlace(openOther) : "Other",
+        address: (isHouse(openOther) ? openOther.address_line : typedText(openOther)) || null, orders: 0, paidOrders: 0, openOrders: [], due: 0, deleted: false,
       }
     : openKey ? model.rows.find((r) => r.key === openKey) ?? null : null;
   const closeDetail = () => { setOpenKey(null); setOpenOther(null); };
@@ -590,17 +607,23 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
   );
   const apartmentChips = (
     <Chips
-      label="Apartment"
-      options={[{ id: "all", label: "All" }, { id: "other", label: `Other${others ? ` (${others.length})` : ""}` }]}
+      label="Show"
+      options={[
+        { id: "all", label: "All" },
+        { id: "houses", label: `Individual houses${houses ? ` (${houses.length})` : ""}` },
+        { id: "other", label: `Other${unsorted ? ` (${unsorted.length})` : ""}` },
+      ]}
       value={apartment}
       onChange={setApartment}
     />
   );
+  const listOnly = apartment !== "all"; // Individual houses or Other: a plain list, no figures
+  const PlaceList = apartment === "houses" ? HouseList : OtherList;
   const otherList = (
-    <OtherList rows={others} error={othersErr} loading={othersLoading} onReload={loadOthers} onOpen={(c) => setOpenOther(c)} />
+    <PlaceList rows={apartment === "houses" ? houses : unsorted} error={othersErr} loading={othersLoading} onReload={loadOthers} onOpen={(c) => setOpenOther(c)} />
   );
 
-  if ((!orders || orders.length === 0) && apartment !== "other") {
+  if ((!orders || orders.length === 0) && !listOnly) {
     return (
       <section className="ad-section">
         <div className="ad-orders-head">
@@ -634,16 +657,21 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
       )}
       <p className="ad-note">Tap a name for that customer&apos;s details.</p>
 
-      {apartment !== "other" && <DueToReorder rows={model.rows.filter((r) => !r.deleted)} today={today} />}
+      {!listOnly && <DueToReorder rows={model.rows.filter((r) => !r.deleted)} today={today} />}
 
       {/* filters */}
       <div className="ad-cu-filters">
         {apartmentChips}
-        {apartment === "other" ? null : (<>
+        {listOnly ? null : (<>
         <div className="field ad-cu-community">
           <label htmlFor="cu-community">Community</label>
           <select id="cu-community" value={filters.community} onChange={(e) => setFilter("community")(e.target.value)}>
             <option value="all">All communities ({model.rows.length})</option>
+            {communities.some(([name]) => inPlace(name, ALL_HOUSES)) && [ALL_APARTMENTS, ALL_HOUSES].map((kind) => (
+              <option key={kind} value={kind}>
+                {kind === ALL_HOUSES ? "All individual houses" : "All apartments"} ({model.rows.filter((r) => inPlace(r.community, kind)).length})
+              </option>
+            ))}
             {communities.map(([name, count]) => (
               <option key={name} value={name}>
                 {name} ({count})
@@ -673,7 +701,7 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
         </>)}
       </div>
 
-      {apartment === "other" ? otherList : (<>
+      {listOnly ? otherList : (<>
       {/* summary */}
       <section className="ad-money ad-cu-sum" aria-label="Summary">
         <div className="ad-money-head">
