@@ -2103,3 +2103,8 @@ into "Other" with the address squeezed into the flat box.
 - A house customer can edit their own address in the app (Account › Edit
   address) and stays a house. The app's "Flat / house no." box saves to `flat`,
   so `houseAddress` puts it in front of `address_line`.
+- **Villupuram is a community of houses** (founder, 2027-01-01): `isHouseArea` in
+  `place.js` counts everyone on it as an individual house, shown as "Houses ·
+  Villupuram". Their data was not moved: they stay on that community (so customers
+  can still pick it, and its delivery days work) with the address in `flat`.
+  Typing Villupuram as a house's area saves to it too.

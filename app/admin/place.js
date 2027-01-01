@@ -13,9 +13,20 @@ export const PLACE_COLUMNS = "home_type,other_area_name,address_line";
 
 const clean = (v) => String(v ?? "").trim().replace(/\s+/g, " ");
 
+// Communities that are a town of houses and shops, not an apartment (founder,
+// 2027-01-01): everyone there is an individual house. They keep their own
+// community, so its choice on the website and its delivery days still work,
+// and the address stays in flat. Both spellings of Villupuram.
+export const isHouseArea = (name) => /^vil+up+uram$/i.test(clean(name));
+
 // A customer, or a customer embedded in an order. When the area's name was
-// read too it has to be Other.
-export const isHouse = (c) => c?.home_type === "house" && (!c.area || isOtherName(c.area.name));
+// read too it has to be Other, or a community of houses.
+export const isHouse = (c) =>
+  isHouseArea(c?.area?.name) || (c?.home_type === "house" && (!c.area || isOtherName(c.area.name)));
+
+// The area a house is in, as saved. Empty for an apartment.
+export const houseArea = (c) =>
+  !isHouse(c) ? "" : isHouseArea(c.area?.name) ? clean(c.area.name) : clean(c.other_area_name);
 
 const HOUSES = "Houses · ";
 export const isHousePlace = (name) => String(name ?? "").startsWith(HOUSES);
@@ -23,7 +34,7 @@ export const isHousePlace = (name) => String(name ?? "").startsWith(HOUSES);
 // "Houses · Nungambakkam": the group a house sits in. Typed all in small
 // letters it still lands with the others.
 export function housePlace(c) {
-  const area = clean(c?.other_area_name);
+  const area = isHouseArea(c?.area?.name) ? clean(c.area.name) : clean(c?.other_area_name);
   const shown = area && area === area.toLowerCase() ? area.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase()) : area;
   return HOUSES + (shown || "area not set");
 }
@@ -70,14 +81,14 @@ export function sameArea(typed, known) {
   return (known ?? []).find((k) => clean(k).toLowerCase() === t.toLowerCase()) ?? t;
 }
 
-// The customers columns for each kind of home.
-export const houseFields = ({ otherAreaId, area, address }) => ({
-  delivery_area_id: otherAreaId,
-  home_type: "house",
-  other_area_name: clean(area),
-  address_line: String(address ?? "").trim() || null,
-  flat: null,
-});
+// The customers columns for each kind of home. areas: delivery_areas rows, so a
+// house in Villupuram is saved on that community, beside the others there.
+export function houseFields({ otherAreaId, area, address, areas }) {
+  const line = String(address ?? "").trim() || null;
+  const own = isHouseArea(area) ? (areas ?? []).find((a) => isHouseArea(a.name)) : null;
+  if (own) return { delivery_area_id: own.id, home_type: null, other_area_name: null, address_line: null, flat: line };
+  return { delivery_area_id: otherAreaId, home_type: "house", other_area_name: clean(area), address_line: line, flat: null };
+}
 
 // What was typed for someone on Other is kept while they stay on Other, and
 // cleared once they are in a listed apartment (as admin_move_customer_area does).

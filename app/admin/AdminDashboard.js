@@ -15,7 +15,7 @@ import { unitPrice, hasSubscriberPrice } from "./pricing";
 import { findAlreadyAdded } from "./duplicates";
 import { HomeSwitch, HouseFields } from "./House";
 import { isOtherName } from "./other-area-rules";
-import { apartmentFields, homeOf, houseAddress, houseFields, PLACE_COLUMNS, placeOf, whereText } from "./place";
+import { apartmentFields, homeOf, houseAddress, houseArea as houseAreaOf, houseFields, isHouse, PLACE_COLUMNS, placeOf, whereText } from "./place";
 import { allDeliveryDays } from "./area-days";
 import { packSize } from "./products-rules";
 import {
@@ -1332,7 +1332,7 @@ function ManualEntry({
     (async () => {
       try {
         const rows = await db(
-          `customers?select=id,name,phone,flat,delivery_area_id,is_subscriber,${PLACE_COLUMNS}&phone=eq.${phone}&limit=1`
+          `customers?select=id,name,phone,flat,delivery_area_id,is_subscriber,${PLACE_COLUMNS},area:delivery_areas(name)&phone=eq.${phone}&limit=1`
         );
         if (cancelled) return;
 
@@ -1342,8 +1342,8 @@ function ManualEntry({
           setName(customer.name ?? "");
           setAreaId(customer.delivery_area_id ?? "");
           setFlat(customer.flat ?? "");
-          setHome(customer.home_type === "house" ? "house" : "apartment");
-          setHouseArea(customer.home_type === "house" ? customer.other_area_name ?? "" : "");
+          setHome(isHouse(customer) ? "house" : "apartment");
+          setHouseArea(houseAreaOf(customer));
           setAddress(houseAddress(customer));
           setIsSubscriber(Boolean(customer.is_subscriber));
 
@@ -1538,7 +1538,7 @@ function ManualEntry({
         name: name.trim(),
         is_subscriber: isSubscriber,
         ...(home === "house"
-          ? houseFields({ otherAreaId: otherArea.id, area: houseArea, address })
+          ? houseFields({ otherAreaId: otherArea.id, area: houseArea, address, areas })
           : apartmentFields({ areaId, flat, onOther })),
       };
 
@@ -1774,8 +1774,8 @@ function ManualEntry({
               <strong>{lookup.customer.name}</strong>
               <span>
                 {whereText({
-                  flat,
-                  area: areas.find((a) => a.id === areaId),
+                  flat: home === "house" ? null : flat,
+                  area: home === "house" ? null : areas.find((a) => a.id === areaId),
                   home_type: home === "house" ? "house" : null,
                   other_area_name: houseArea,
                   address_line: address,

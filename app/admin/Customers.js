@@ -34,7 +34,7 @@ import {
 import { DEFAULT_GAP, REORDER_GAPS, dueToReorder, nudgeText } from "./reorder";
 import { MoveToApartment, OtherList } from "./OtherArea";
 import { HouseList, SaveAsHouse } from "./House";
-import { ALL_APARTMENTS, ALL_HOUSES, houseAddress, housePlace, inPlace, isHouse } from "./place";
+import { ALL_APARTMENTS, ALL_HOUSES, houseAddress, houseArea, housePlace, inPlace, isHouse, PLACE_COLUMNS } from "./place";
 import { typedText } from "./other-area-rules";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -222,7 +222,7 @@ function CustomerDetail({ row, other, onClose, onDeleted, onMoved, onExpired }) 
       {movedMsg && <div className="ad-notice" role="status">{movedMsg}</div>}
       {other && !row.deleted && (
         <SaveAsHouse
-          key={`${other.home_type}|${other.other_area_name}|${other.address_line}|${other.flat}`}
+          key={`${other.home_type}|${houseArea(other) || other.other_area_name}|${other.address_line}|${other.flat}`}
           customer={other}
           onExpired={onExpired}
           onSaved={async (text) => {
@@ -466,7 +466,15 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
     setOthersLoading(true);
     setOthersErr(null);
     try {
-      setOthers((await adminRpc("admin_other_area_customers", { p_search: null })) ?? []);
+      // Villupuram's customers are houses too, on their own community.
+      const [onOther, towns] = await Promise.all([
+        adminRpc("admin_other_area_customers", { p_search: null }),
+        db(
+          `customers?select=id,name,phone,flat,${PLACE_COLUMNS},area:delivery_areas!inner(name)` +
+            "&area.name=ilike.vil*uram&deleted_at=is.null&order=name"
+        ),
+      ]);
+      setOthers([...(onOther ?? []), ...(towns ?? []).filter(isHouse)]);
     } catch (e) {
       if (e instanceof SessionExpired) onExpired?.();
       else setOthersErr(e.message);
