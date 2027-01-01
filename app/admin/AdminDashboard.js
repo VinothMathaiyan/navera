@@ -15,7 +15,7 @@ import { unitPrice, hasSubscriberPrice } from "./pricing";
 import { findAlreadyAdded } from "./duplicates";
 import { HomeSwitch, HouseFields } from "./House";
 import { isOtherName } from "./other-area-rules";
-import { apartmentFields, homeOf, houseFields, PLACE_COLUMNS, placeOf, whereText } from "./place";
+import { apartmentFields, homeOf, houseAddress, houseFields, PLACE_COLUMNS, placeOf, whereText } from "./place";
 import { allDeliveryDays } from "./area-days";
 import { packSize } from "./products-rules";
 import {
@@ -1344,7 +1344,7 @@ function ManualEntry({
           setFlat(customer.flat ?? "");
           setHome(customer.home_type === "house" ? "house" : "apartment");
           setHouseArea(customer.home_type === "house" ? customer.other_area_name ?? "" : "");
-          setAddress(customer.home_type === "house" ? customer.address_line ?? "" : "");
+          setAddress(houseAddress(customer));
           setIsSubscriber(Boolean(customer.is_subscriber));
 
           // A convenience only: if it can't be read, packs are tapped in as before.

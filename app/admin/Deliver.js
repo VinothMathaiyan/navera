@@ -13,6 +13,7 @@
 // every change shows an Undo bar instead, which puts back exactly what was
 // there before.
 
+import { isHouse } from "./place";
 import { Discount } from "./Referrals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
@@ -382,7 +383,7 @@ function OrderRow({ order, busy, onAct, onScan, onRemind, showDate }) {
     <li className={"ad-dl-row" + (order.order_type === "sample" ? " is-sample" : "")}>
       <div className="ad-dl-who">
         <div className="ad-dl-name">
-          {c.flat ? <><strong>{c.flat}</strong> · </> : address ? null : <><strong>—</strong> · </>}
+          {c.flat && !isHouse(c) ? <><strong>{c.flat}</strong> · </> : address ? null : <><strong>—</strong> · </>}
           {c.name ?? "—"}
         </div>
         {address && <div className="ad-dl-addr">{address}</div>}

@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { db, SessionExpired } from "../../lib/admin";
 import { isOtherName } from "./other-area-rules";
-import { houseFields, housePlace, sameArea } from "./place";
+import { houseAddress, houseFields, housePlace, sameArea } from "./place";
 
 export function HomeSwitch({ value, onChange, disabled }) {
   return (
@@ -75,7 +75,7 @@ export function HouseFields({ area, address, onArea, onAddress, disabled }) {
 export function SaveAsHouse({ customer, onSaved, onExpired }) {
   const house = customer.home_type === "house";
   const [area, setArea] = useState(house ? customer.other_area_name ?? "" : "");
-  const [address, setAddress] = useState(house ? customer.address_line ?? "" : "");
+  const [address, setAddress] = useState(houseAddress(customer));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const typed = [customer.flat, customer.other_area_name, customer.address_line].filter(Boolean).join(", ");
@@ -146,7 +146,7 @@ export function HouseList({ rows, error, loading, onOpen, onReload }) {
                   <div className="ad-dl-name">
                     <button type="button" className="ad-cu-name" onClick={() => onOpen(c)}>{c.name}</button> · {c.phone}
                   </div>
-                  <div className="ad-dl-addr">{c.address_line || "No address yet"}</div>
+                  <div className="ad-dl-addr">{houseAddress(c) || "No address yet"}</div>
                 </div>
               </li>
             ))}

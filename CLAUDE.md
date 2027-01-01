@@ -2100,3 +2100,6 @@ into "Other" with the address squeezed into the flat box.
   is in neither.
 - A house's address is read from the customer, not the order's copy, so a
   correction shows on every order at once.
+- A house customer can edit their own address in the app (Account › Edit
+  address) and stays a house. The app's "Flat / house no." box saves to `flat`,
+  so `houseAddress` puts it in front of `address_line`.

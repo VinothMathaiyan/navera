@@ -32,7 +32,16 @@ export function housePlace(c) {
 export const placeOf = (c) => (isHouse(c) ? housePlace(c) : c?.area?.name ?? "");
 
 // The rest of a house's address, as typed; for an apartment, the flat.
-export const houseAddress = (c) => (isHouse(c) ? String(c.address_line ?? "").trim() : "");
+// A house customer who edits their own address in the app has a separate
+// "Flat / house no." box, which saves to flat, so that is put in front unless the
+// address already starts with it. Saving the house in the admin folds the two.
+export function houseAddress(c) {
+  if (!isHouse(c)) return "";
+  const line = String(c.address_line ?? "").trim();
+  const no = clean(c.flat);
+  const has = no && line.toLowerCase().startsWith(no.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(line.slice(no.length));
+  return has ? line : [no, line].filter(Boolean).join(", ");
+}
 export const homeOf = (c) => (isHouse(c) ? houseAddress(c) : String(c?.flat ?? ""));
 
 // "Airview · B-302" / "Houses · Nungambakkam · 24, 2nd Street".
