@@ -21,10 +21,14 @@ export function HomeSwitch({ value, onChange, disabled }) {
   );
 }
 
+const NEW_AREA = "~new";
+
 export function HouseFields({ area, address, onArea, onAddress, disabled }) {
-  // Areas already in use, offered while typing so the same area is not spelt
-  // two ways. Only a help: if they can't be read, the boxes still work.
+  // Areas already in use, picked from a drop-down like Community's so the same
+  // area is not spelt two ways. If they can't be read, New area still works.
   const [known, setKnown] = useState([]);
+  const [adding, setAdding] = useState(false);
+  const areas = !area || adding || known.includes(area) ? known : [...known, area].sort();
   useEffect(() => {
     let alive = true;
     Promise.all([
@@ -45,20 +49,36 @@ export function HouseFields({ area, address, onArea, onAddress, disabled }) {
     <>
       <div className="field">
         <label htmlFor="hs-area">Area</label>
-        <input
+        <select
           id="hs-area"
-          list="hs-areas"
-          value={area}
-          maxLength={80}
+          value={adding ? NEW_AREA : area}
           disabled={disabled}
-          placeholder="e.g. Nungambakkam"
-          onChange={(e) => onArea(e.target.value)}
-          onBlur={() => onArea(sameArea(area, known))}
-        />
-        <datalist id="hs-areas">
-          {known.map((k) => <option key={k} value={k} />)}
-        </datalist>
+          onChange={(e) => {
+            const isNew = e.target.value === NEW_AREA;
+            setAdding(isNew);
+            onArea(isNew ? "" : e.target.value);
+          }}
+        >
+          <option value="">Choose area</option>
+          {areas.map((k) => <option key={k} value={k}>{k}</option>)}
+          <option value={NEW_AREA}>+ New area</option>
+        </select>
       </div>
+      {adding && (
+        <div className="field">
+          <label htmlFor="hs-newarea">New area name</label>
+          <input
+            id="hs-newarea"
+            value={area}
+            maxLength={80}
+            autoFocus
+            disabled={disabled}
+            placeholder="e.g. Nungambakkam"
+            onChange={(e) => onArea(e.target.value)}
+            onBlur={() => onArea(sameArea(area, known))}
+          />
+        </div>
+      )}
       <div className="field">
         <label htmlFor="hs-address">Full address</label>
         <textarea

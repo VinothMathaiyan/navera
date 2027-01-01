@@ -2090,6 +2090,8 @@ into "Other" with the address squeezed into the flat box.
   code reaches it**: the admin's order reads ask for `home_type`, and every list
   fails without the column. A trigger clears the mark when the customer moves to
   a listed apartment or is deleted.
+- Area is a plain `<select>` like Community (jn, 2027-01-01; a `<datalist>` opened
+  as a black browser pop-up). "+ New area" shows a box to type one.
 - All naming and grouping goes through `app/admin/place.js` (`placeOf`,
   `inPlace`, `whereText`), pinned by `tests/place.test.mjs`. Plan, Deliver, Start
   delivery and Regular customers list houses by area ("Houses · Nungambakkam")
