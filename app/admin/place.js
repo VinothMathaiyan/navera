@@ -98,3 +98,28 @@ export const apartmentFields = ({ areaId, flat, onOther }) => ({
   flat: String(flat ?? "").trim(),
   ...(onOther ? {} : { other_area_name: null, address_line: null }),
 });
+
+/* ---- counts for Settings › Communities ---- */
+
+// Per community id: people in apartments (or not sorted yet), and houses by area.
+export function areaTally(customers) {
+  const out = {};
+  for (const c of customers ?? []) {
+    if (!c.delivery_area_id) continue;
+    const t = (out[c.delivery_area_id] ??= { apartments: 0, houses: {} });
+    if (isHouse(c)) {
+      const k = housePlace(c).slice(HOUSES.length);
+      t.houses[k] = (t.houses[k] ?? 0) + 1;
+    } else t.apartments += 1;
+  }
+  return out;
+}
+
+// "9 houses: Kolapakkam 5, Nungambakkam 2 · 1 not sorted yet". The areas are
+// only named where one row holds several (Other).
+export function housesLine({ apartments, houses }, named) {
+  const list = Object.entries(houses).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const n = list.reduce((t, [, k]) => t + k, 0);
+  const areas = named && n ? `: ${list.map(([k, v]) => `${k} ${v}`).join(", ")}` : "";
+  return `${n} house${n === 1 ? "" : "s"}${areas}${apartments ? ` · ${apartments} not sorted yet` : ""}`;
+}

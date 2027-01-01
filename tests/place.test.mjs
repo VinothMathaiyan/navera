@@ -117,3 +117,19 @@ test("saving a house in Villupuram keeps it on that community, either spelling",
   for (const area of ["Villupuram", " viluppuram "]) assert.deepEqual(houseFields({ otherAreaId: "o", area, address: "9 Advocate Street", areas }), own);
   assert.equal(houseFields({ otherAreaId: "o", area: "Tambaram", address: "", areas }).delivery_area_id, "o");
 });
+
+test("Communities counts houses apart from apartments", async () => {
+  const { areaTally, housesLine } = await import("../app/admin/place.js");
+  const other = { delivery_area_id: 9, area: { name: "Other" } };
+  const t = areaTally([
+    { ...other, home_type: "house", other_area_name: "Kolapakkam" },
+    { ...other, home_type: "house", other_area_name: "kolapakkam" },
+    { ...other, home_type: "house", other_area_name: "Tambaram" },
+    { ...other, home_type: null },
+    { delivery_area_id: 8, area: { name: "Villupuram" }, home_type: null },
+    { delivery_area_id: 1, area: { name: "Airview" }, home_type: null },
+  ]);
+  assert.equal(housesLine(t[9], true), "3 houses: Kolapakkam 2, Tambaram 1 · 1 not sorted yet");
+  assert.equal(housesLine(t[8], false), "1 house");
+  assert.equal(t[1].apartments, 1);
+});

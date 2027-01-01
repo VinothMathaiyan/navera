@@ -2110,3 +2110,8 @@ into "Other" with the address squeezed into the flat box.
   Villupuram". Their data was not moved: they stay on that community (so customers
   can still pick it, and its delivery days work) with the address in `flat`.
   Typing Villupuram as a house's area saves to it too.
+- **Settings › Communities** lists apartments only; Other (shown as "Other
+  areas") and Villupuram sit under "Individual houses" with house counts
+  (`areaTally`, `housesLine`), without Rename, and Other without Turn off:
+  houses are saved on it and the code finds both by name. Deleted customers
+  are not counted.
