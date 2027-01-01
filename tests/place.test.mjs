@@ -1,7 +1,7 @@
 // Individual houses beside apartments. Run with `npm test`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ALL_APARTMENTS, ALL_HOUSES, apartmentFields, houseFields, inPlace, placeOf, sameArea, whereText } from "../app/admin/place.js";
+import { ALL_APARTMENTS, ALL_HOUSES, apartmentFields, houseAddress, houseFields, inPlace, placeOf, sameArea, whereText } from "../app/admin/place.js";
 import { addressLine, buildRound, groupOf } from "../app/admin/deliver-round.js";
 import { deliveryGroups } from "../app/admin/start-delivery.js";
 import { buildRegulars, groupRegulars } from "../app/admin/regulars-rules.js";
@@ -85,4 +85,12 @@ test("saving: a house has no flat, a listed apartment no house address", () => {
   assert.deepEqual(apartmentFields({ areaId: "o", flat: "B2", onOther: true }), { delivery_area_id: "o", home_type: null, flat: "B2" });
   assert.equal(sameArea("nungambakkam ", ["Nungambakkam"]), "Nungambakkam");
   assert.equal(sameArea("MRC Nagar", []), "MRC Nagar");
+});
+
+test("a door number the customer typed in the app's own flat box shows in the address", () => {
+  assert.equal(houseAddress({ ...house("X", "Kolapakkam", "3rd Street"), flat: " 12 " }), "12, 3rd Street");
+  assert.equal(houseAddress({ ...house("X", "Kolapakkam", "12, 3rd Street"), flat: "12" }), "12, 3rd Street");
+  assert.equal(houseAddress({ ...house("X", "Kolapakkam", "124 Main Road"), flat: "12" }), "12, 124 Main Road");
+  assert.equal(houseAddress({ ...house("X", "Kolapakkam"), flat: "12" }), "12");
+  assert.equal(houseAddress(flat("Y", "Airview", "B2")), "");
 });

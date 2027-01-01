@@ -34,7 +34,7 @@ import {
 import { DEFAULT_GAP, REORDER_GAPS, dueToReorder, nudgeText } from "./reorder";
 import { MoveToApartment, OtherList } from "./OtherArea";
 import { HouseList, SaveAsHouse } from "./House";
-import { ALL_APARTMENTS, ALL_HOUSES, housePlace, inPlace, isHouse } from "./place";
+import { ALL_APARTMENTS, ALL_HOUSES, houseAddress, housePlace, inPlace, isHouse } from "./place";
 import { typedText } from "./other-area-rules";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -222,7 +222,7 @@ function CustomerDetail({ row, other, onClose, onDeleted, onMoved, onExpired }) 
       {movedMsg && <div className="ad-notice" role="status">{movedMsg}</div>}
       {other && !row.deleted && (
         <SaveAsHouse
-          key={`${other.home_type}|${other.other_area_name}|${other.address_line}`}
+          key={`${other.home_type}|${other.other_area_name}|${other.address_line}|${other.flat}`}
           customer={other}
           onExpired={onExpired}
           onSaved={async (text) => {
@@ -587,7 +587,7 @@ export default function Customers({ orders, settings, loading, onRefresh, onExpi
     ? model.rows.find((r) => r.customerId === openOther.id && !r.deleted) ?? {
         key: `other:${openOther.id}`, customerId: openOther.id, name: openOther.name, phone: openOther.phone,
         community: isHouse(openOther) ? housePlace(openOther) : "Other",
-        address: (isHouse(openOther) ? openOther.address_line : typedText(openOther)) || null, orders: 0, paidOrders: 0, openOrders: [], due: 0, deleted: false,
+        address: (isHouse(openOther) ? houseAddress(openOther) : typedText(openOther)) || null, orders: 0, paidOrders: 0, openOrders: [], due: 0, deleted: false,
       }
     : openKey ? model.rows.find((r) => r.key === openKey) ?? null : null;
   const closeDetail = () => { setOpenKey(null); setOpenOther(null); };

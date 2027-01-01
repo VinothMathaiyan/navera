@@ -167,7 +167,7 @@ export function buildCollect(orders) {
     const c = o.customer ?? {};
     const key = c.phone || `order:${o.id}`;
     if (!map.has(key)) {
-      map.set(key, { key, name: c.name ?? "—", phone: c.phone ?? "", flat: c.flat ?? "", area: areaOf(o), address: addressLine(o), orders: [] });
+      map.set(key, { key, name: c.name ?? "—", phone: c.phone ?? "", flat: isHouse(c) ? "" : c.flat ?? "", area: areaOf(o), address: addressLine(o), orders: [] });
     }
     map.get(key).orders.push(o);
   }

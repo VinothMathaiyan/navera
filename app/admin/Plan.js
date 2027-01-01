@@ -20,6 +20,7 @@
 //     Restore before the cutoff; Delete for good only for unpaid orders that
 //     never touched the wallet (admin_delete_order). Rules in order-rules.js.
 
+import { isHouse } from "./place";
 import { useMemo, useState } from "react";
 import { adminRpc, db, SessionExpired } from "../../lib/admin";
 import { buildProductionSummary, STATUS_LABEL } from "./production-summary";
@@ -126,7 +127,7 @@ function OrderLine({ order, showDate, busy, settings, onEdit, onCancel, onDelete
     <li className={"ad-pl-row" + (cancelled ? " is-cancelled" : "") + (c.deleted_at ? " is-deleted" : "")}>
       <div className="ad-pl-who">
         <div className="ad-dl-name">
-          {c.flat ? <><strong>{c.flat}</strong> · </> : address ? null : <><strong>—</strong> · </>}
+          {c.flat && !isHouse(c) ? <><strong>{c.flat}</strong> · </> : address ? null : <><strong>—</strong> · </>}
           {c.name ?? "—"}
         </div>
         {address && <div className="ad-dl-addr">{address}</div>}
