@@ -2067,3 +2067,13 @@ Founder request: stop filling one form per person for weekly regulars.
   ids made in the browser so a failed save can be removed by id.
 - **+ Add WhatsApp order also fills in the last packs** once the customer is
   recognised. They are cleared if the number changes.
+
+## Order notices on the website — 2027-01-01 (branch `feat/order-notices`)
+
+- The bell's messages come from the `orders_z_notify` trigger
+  (`_notify_order_event`), only for customers who have signed in. Setting an
+  order from Confirmed to **Preparing** anywhere (All Orders included) now sends
+  "Fresh milk is in 🥛"; before, only Start batch did. It goes once per order.
+  SQL: navera-app `db/notify-preparing.sql`. **On DEV; not on live until jn
+  approves.**
+- The bell's count is re-read every 30 seconds while the page is in view.
