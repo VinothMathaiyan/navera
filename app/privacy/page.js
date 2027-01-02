@@ -25,7 +25,7 @@ export default function PrivacyPage() {
       <article className="bl-article bl-legal">
         <header>
           <h1>Privacy policy</h1>
-          <p className="bl-updated">Last updated: 22 December 2026</p>
+          <p className="bl-updated">Last updated: 2 January 2027</p>
           <p className="bl-intro">
             Navera Fresh makes fresh paneer to order and delivers it to
             apartment communities in Chennai. This page explains what we
@@ -113,6 +113,17 @@ export default function PrivacyPage() {
           <p>
             We do not sell your information. We do not use advertising
             trackers.
+          </p>
+        </section>
+
+        <section>
+          <h2>Forms on Facebook and Instagram</h2>
+          <p>
+            If you leave your details on a Navera form on Facebook or
+            Instagram, we receive your name, mobile number and answers through
+            Meta. We use them only to contact you about Navera paneer. If you
+            do not order, we delete them within 90 days. You can ask us on
+            WhatsApp to delete them sooner.
           </p>
         </section>
 
